@@ -24,6 +24,9 @@ dependencies {
     // 엑셀 다운로드 (포인트 매핑 등) — Apache POI
     implementation 'org.apache.poi:poi-ooxml:5.2.5'
 
+    // UUIDv7 — 모의 이벤트(tbl_event.event_id) 생성. event 서버와 같은 라이브러리·버전 (2026-10-07)
+    implementation 'com.fasterxml.uuid:java-uuid-generator:5.1.0'
+
     runtimeOnly 'com.h2database:h2'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'com.microsoft.sqlserver:mssql-jdbc'
