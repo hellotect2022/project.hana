@@ -481,9 +481,9 @@ public class DashboardSituationService {
             Double currentPeakKwh = firstTagNumber(byTag, "peak-w", "peak-kWh", "peak_kWh");
 
             return SituationPowerKpiResponse.builder()
-                    .kw(numberOrNull(byTag.get("total-kW")))
-                    .voltage(numberOrNull(byTag.get("avg-V")))
-                    .current(numberOrNull(byTag.get("avg-A")))
+                    .kw(resolveInstantKw(byTag))
+                    .voltage(firstTagNumber(byTag, "avg-V", "R-S", "S-T", "T-R"))
+                    .current(firstTagNumber(byTag, "avg-A", "RA", "SA", "TA"))
                     .frequency(numberOrNull(byTag.get("HZ")))
                     .powerFactor(numberOrNull(byTag.get("PF")))
                     .peak(numberOrNull(byTag.get("peak-w")))
@@ -576,6 +576,24 @@ public class DashboardSituationService {
 
     private static double round1(double value) {
         return Math.round(value * 10.0) / 10.0;
+    }
+
+    /** SHV·GIPAM — total-kW 없으면 AP/kW·상별 RkW 합 */
+    private static Double resolveInstantKw(Map<String, String> byTag) {
+        Double direct = firstTagNumber(byTag, "total-kW", "AP", "kW", "kWsum");
+        if (direct != null) {
+            return direct;
+        }
+        double sum = 0;
+        boolean any = false;
+        for (String tag : List.of("RkW", "SkW", "TkW")) {
+            Double n = numberOrNull(byTag.get(tag));
+            if (n != null) {
+                sum += n;
+                any = true;
+            }
+        }
+        return any ? sum : null;
     }
 
     private static Double firstTagNumber(Map<String, String> byTag, String... tags) {

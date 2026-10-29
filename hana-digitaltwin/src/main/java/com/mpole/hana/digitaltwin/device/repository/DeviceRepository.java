@@ -224,6 +224,17 @@ public interface DeviceRepository extends JpaRepository<Device,Long> {
         """)
     List<Device> fetchGasMeterDevices();
 
+    /** 지역난방 — RM_CM 계량기(난방, total-cal Gcal). 냉방·난수 제외. */
+    @Query("""
+        SELECT d FROM Device d
+        WHERE d.deviceKey LIKE 'RM_CM%'
+          AND (d.deviceName LIKE '%난방%' OR d.deviceKey LIKE '%난방%')
+          AND d.deviceName NOT LIKE '%냉방%'
+          AND d.deviceKey NOT LIKE '%냉방%'
+        ORDER BY d.deviceKey ASC
+        """)
+    List<Device> fetchDistrictHeatingMeterDevices();
+
     /** 전력 구간 — 특고압 탭(한전 인입 SHV + 고압반 HV). */
     @Query("""
         SELECT d FROM Device d

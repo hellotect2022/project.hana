@@ -106,6 +106,7 @@ public class DashboardPowerService {
         PowerUsageChartService.ChartBundle charts = powerUsageChartService.buildCharts(usagePointIds);
         List<PowerDailyKwhPointResponse> weekDailyKwh = buildWeekDailyKwh(usagePointIds);
         List<PowerDailyKwhPointResponse> monthDailyKwh = buildMonthDailyKwh(usagePointIds);
+        List<PowerDailyKwhPointResponse> todayHourlyKwh = buildTodayHourlyKwh(usagePointIds);
 
         return PowerKpiResponse.builder()
                 .cumulativeKwh(cumulativeKwh)
@@ -119,6 +120,7 @@ public class DashboardPowerService {
                 .monthLinked(monthLinked)
                 .realtimeSeries(charts.realtimeSeries())
                 .peakDemand(charts.peakDemand())
+                .todayHourlyKwh(todayHourlyKwh)
                 .weekDailyKwh(weekDailyKwh)
                 .monthDailyKwh(monthDailyKwh)
                 .mainChartsLinked(charts.linked())
@@ -127,6 +129,13 @@ public class DashboardPowerService {
                 .usageSource("EnergySummary RM_KWH 누적 포인트 + tbl_energy_snapshot (금일·금주·금월 kWh)")
                 .stub(false)
                 .build();
+    }
+
+    private List<PowerDailyKwhPointResponse> buildTodayHourlyKwh(List<Long> usagePointIds) {
+        if (usagePointIds == null || usagePointIds.isEmpty()) {
+            return List.of();
+        }
+        return toDailyKwhResponses(powerUsageChartService.buildTodayHourlyKwh(usagePointIds));
     }
 
     private List<PowerDailyKwhPointResponse> buildWeekDailyKwh(List<Long> usagePointIds) {
@@ -395,7 +404,9 @@ public class DashboardPowerService {
             DeviceCurrentValue snapshot = snapshots.get(device.getDeviceId());
             List<XnPointData> points = snapshot != null ? snapshot.getPoints() : null;
             boolean hasPoints = points != null && !points.isEmpty();
-            Map<String, String> valuesByTag = hasPoints ? tagValueMap(points) : Map.of();
+            Map<String, String> valuesByTag = hasPoints
+                    ? PowerDiagramTagValueMap.build(points, device.getDeviceKey())
+                    : Map.of();
             boolean commOk = hasPoints && valuesByTag.values().stream().anyMatch(v -> v != null && !v.isBlank());
             if (commOk) {
                 linked++;
@@ -445,7 +456,9 @@ public class DashboardPowerService {
             DeviceCurrentValue snapshot = snapshots.get(device.getDeviceId());
             List<XnPointData> points = snapshot != null ? snapshot.getPoints() : null;
             boolean hasPoints = points != null && !points.isEmpty();
-            Map<String, String> valuesByTag = hasPoints ? tagValueMap(points) : Map.of();
+            Map<String, String> valuesByTag = hasPoints
+                    ? PowerDiagramTagValueMap.build(points, device.getDeviceKey())
+                    : Map.of();
             boolean commOk = hasPoints && valuesByTag.values().stream().anyMatch(v -> v != null && !v.isBlank());
 
             String deviceName = device.getDeviceName() != null ? device.getDeviceName().trim() : "";
@@ -578,53 +591,6 @@ public class DashboardPowerService {
             return null;
         }
         return trimmed.replace('-', '_');
-    }
-
-    /**
-     * tagName → valueRaw. 동일 tag 중복 시 비어 있지 않은 값 우선, 둘 다 있으면 updateDatetime 최신.
-     */
-    private static Map<String, String> tagValueMap(List<XnPointData> points) {
-        Map<String, String> map = new LinkedHashMap<>();
-        Map<String, java.time.OffsetDateTime> latestAt = new LinkedHashMap<>();
-        for (XnPointData point : points) {
-            if (point == null || point.tagName() == null) {
-                continue;
-            }
-            String tag = point.tagName().trim();
-            if (tag.isEmpty()) {
-                continue;
-            }
-            String raw = point.valueRaw() != null ? point.valueRaw().trim() : null;
-            java.time.OffsetDateTime at = point.updateDatetime();
-            String existing = map.get(tag);
-            if (existing == null) {
-                map.put(tag, raw);
-                if (at != null) {
-                    latestAt.put(tag, at);
-                }
-                continue;
-            }
-            boolean existingBlank = existing.isBlank();
-            boolean incomingBlank = raw == null || raw.isBlank();
-            if (existingBlank && !incomingBlank) {
-                map.put(tag, raw);
-                if (at != null) {
-                    latestAt.put(tag, at);
-                }
-                continue;
-            }
-            if (!existingBlank && incomingBlank) {
-                continue;
-            }
-            if (at != null) {
-                java.time.OffsetDateTime prev = latestAt.get(tag);
-                if (prev == null || at.isAfter(prev)) {
-                    map.put(tag, raw);
-                    latestAt.put(tag, at);
-                }
-            }
-        }
-        return map;
     }
 
     private static PowerTabResponse tab(String id, String label) {
