@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 public class DashboardEnergyService {
 
     private static final List<String> GAS_USAGE_TAGS = List.of("G", "total-g");
+    private static final List<String> HEAT_USAGE_TAGS = List.of("total-cal");
 
     private final DeviceRepository deviceRepository;
     private final DeviceCurrentValueRepository deviceCurrentValueRepository;
@@ -86,18 +87,58 @@ public class DashboardEnergyService {
                 .build();
     }
 
-    /** 지역난방 — RM_* 검침·Gcal 포인트 미등록 시 linked=false. */
+    /** 지역난방 — RM_CM 난방 계량 total-cal(Gcal) + EnergySummary 금일·금주·금월. */
     @Transactional(readOnly = true)
     @Cacheable(
             cacheNames = DashboardCacheConfig.SITUATION_CACHE,
             cacheManager = "dashboardCacheManager",
             key = "'energyHeat'")
     public EnergyHeatKpiResponse getHeatKpi() {
+        List<Device> meters = deviceRepository.fetchDistrictHeatingMeterDevices();
+        Set<Long> meterIds = meters.stream().map(Device::getDeviceId).collect(Collectors.toSet());
+        Map<Long, DeviceCurrentValue> currentValueMap = meterIds.isEmpty()
+                ? Map.of()
+                : deviceCurrentValueRepository.findAllById(meterIds).stream()
+                        .collect(Collectors.toMap(DeviceCurrentValue::getDeviceId, cv -> cv, (a, b) -> a));
+
+        double cumulativeGcal = 0;
+        int measuring = 0;
+        for (Device meter : meters) {
+            DeviceCurrentValue currentValue = currentValueMap.get(meter.getDeviceId());
+            if (currentValue == null || currentValue.getPoints() == null || currentValue.getPoints().isEmpty()) {
+                continue;
+            }
+            Double gcal = sumHeatGcal(currentValue.getPoints());
+            if (gcal != null && gcal > 0) {
+                measuring++;
+                cumulativeGcal += gcal;
+            }
+        }
+
+        List<Long> heatIds = meters.stream().map(Device::getDeviceId).toList();
+        List<EnergySummary> heatSummaries = heatIds.isEmpty()
+                ? List.of()
+                : energySummaryService.summary(heatIds, HEAT_USAGE_TAGS);
+        double todayHeat = sumTodayUsage(heatSummaries);
+        double weekHeat = sumPeriodUsage(heatSummaries, EnergySummary::week);
+        double monthHeat = sumPeriodUsage(heatSummaries, EnergySummary::month);
+        boolean todayLinked = hasTodayUsage(heatSummaries);
+        boolean weekLinked = hasPeriodUsage(heatSummaries, EnergySummary::week);
+        boolean monthLinked = hasPeriodUsage(heatSummaries, EnergySummary::month);
+
         return EnergyHeatKpiResponse.builder()
-                .linked(false)
-                .todayGcal(null)
-                .meterTotal(0)
-                .source("지역난방 검침 장비(RM/누적 Gcal) 미등록")
+                .cumulativeGcal(cumulativeGcal > 0 ? roundUsage3(cumulativeGcal) : null)
+                .todayGcal(todayLinked ? roundUsage3(todayHeat) : null)
+                .weekGcal(weekLinked ? roundUsage3(weekHeat) : null)
+                .monthGcal(monthLinked ? roundUsage3(monthHeat) : null)
+                .meterTotal(meters.size())
+                .measuringCount(measuring)
+                .linked(measuring > 0 || todayLinked || weekLinked || monthLinked)
+                .todayLinked(todayLinked)
+                .weekLinked(weekLinked)
+                .monthLinked(monthLinked)
+                .source("tbl_device + tbl_device_current_value (RM_CM 난방 total-cal Gcal)")
+                .todaySource("EnergySummary RM_CM total-cal + tbl_energy_snapshot (금일·금주·금월 Gcal)")
                 .build();
     }
 
@@ -138,6 +179,15 @@ public class DashboardEnergyService {
     private static Double sumGasM3(List<XnPointData> points) {
         for (XnPointData point : points) {
             if (point != null && "G".equals(point.tagName())) {
+                return parseDouble(point.valueRaw());
+            }
+        }
+        return null;
+    }
+
+    private static Double sumHeatGcal(List<XnPointData> points) {
+        for (XnPointData point : points) {
+            if (point != null && "total-cal".equals(point.tagName())) {
                 return parseDouble(point.valueRaw());
             }
         }

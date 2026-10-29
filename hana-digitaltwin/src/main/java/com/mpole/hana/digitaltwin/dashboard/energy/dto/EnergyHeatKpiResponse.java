@@ -7,7 +7,15 @@ import lombok.Builder;
 public record EnergyHeatKpiResponse(
         boolean linked,
         Double todayGcal,
+        Double weekGcal,
+        Double monthGcal,
+        Double cumulativeGcal,
         int meterTotal,
-        String source
+        int measuringCount,
+        boolean todayLinked,
+        boolean weekLinked,
+        boolean monthLinked,
+        String source,
+        String todaySource
 ) {
 }
