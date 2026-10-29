@@ -4,6 +4,7 @@ import com.mpole.hana.digitaltwin.audit.dto.AuditLogPurgeResult;
 import com.mpole.hana.digitaltwin.audit.repository.AccessLogRepository;
 import com.mpole.hana.digitaltwin.audit.repository.UsageLogRepository;
 import com.mpole.hana.digitaltwin.audit.service.AuditLogPurgeService;
+import com.mpole.hana.digitaltwin.realtime.service.DeviceValueHistoryPurgeService;
 import com.mpole.hana.digitaltwin.system.dto.LogRetentionBatchUpdateRequest;
 import com.mpole.hana.digitaltwin.system.dto.LogRetentionPolicyRequest;
 import com.mpole.hana.digitaltwin.system.dto.LogRetentionPolicyResponse;
@@ -26,11 +27,13 @@ public class LogRetentionService {
 
     private static final Map<String, String> POLICY_LABELS = Map.of(
             LogRetentionPolicy.KEY_ACCESS_LOG, "접속 로그 (로그인·로그아웃)",
-            LogRetentionPolicy.KEY_USAGE_LOG, "사용 로그 (메뉴 진입)"
+            LogRetentionPolicy.KEY_USAGE_LOG, "사용 로그 (메뉴 진입)",
+            LogRetentionPolicy.KEY_DEVICE_VALUE_HISTORY, "장비 실시간 값 이력"
     );
 
     private final LogRetentionPolicyRepository policyRepository;
     private final AuditLogPurgeService auditLogPurgeService;
+    private final DeviceValueHistoryPurgeService deviceValueHistoryPurgeService;
 
 
     public List<LogRetentionPolicyResponse> getPolicies() {
@@ -54,8 +57,9 @@ public class LogRetentionService {
     }
     /**
      * 설정된 보관 일수보다 오래된 로그 삭제. 스케줄러·수동 실행 공통.
+     * 2026-10-28: 값 이력(DEVICE_VALUE_HISTORY)도 함께. 로그 삭제는 AuditLogPurgeService 가 자체 트랜잭션으로,
+     * 값 이력은 트랜잭션 밖에서 따로 돈다 — 하나가 실패해도 다른 쪽이 되돌려지지 않게 여기에는 트랜잭션을 두지 않는다.
      */
-    @Transactional
     public LogRetentionPurgeResponse purgeExpiredLogs() {
         OffsetDateTime now = OffsetDateTime.now();
 
@@ -72,7 +76,13 @@ public class LogRetentionService {
 
         AuditLogPurgeResult auditLogPurgeResult = auditLogPurgeService.purgeBefore(accessCutoff,usageCutoff);
 
-        return new LogRetentionPurgeResponse(auditLogPurgeResult.deletedAccessRows(), auditLogPurgeResult.deletedUsageRows(), accessDays, usageDays);
+        int valueHistoryDays = policyRepository.findByPolicyKey(LogRetentionPolicy.KEY_DEVICE_VALUE_HISTORY)
+                .map(LogRetentionPolicy::getRetentionDays)
+                .orElse(365);
+        int droppedChunks = deviceValueHistoryPurgeService.purgeBefore(now.minusDays(valueHistoryDays));
+
+        return new LogRetentionPurgeResponse(auditLogPurgeResult.deletedAccessRows(), auditLogPurgeResult.deletedUsageRows(),
+                accessDays, usageDays, droppedChunks, valueHistoryDays);
     }
 
 

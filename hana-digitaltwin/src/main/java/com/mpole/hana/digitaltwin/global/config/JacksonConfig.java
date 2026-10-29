@@ -39,4 +39,21 @@ public class JacksonConfig {
             return OffsetDateTime.class;
         }
     }
+
+    /** OffsetDateTime → KST 로 옮긴 ISO-8601 문자열 "2026-10-28T11:26:21+09:00" */
+    public static final class KstIsoDateTimeSerializer extends JsonSerializer<OffsetDateTime> {
+
+        private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+        private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
+
+        @Override
+        public void serialize(OffsetDateTime value, JsonGenerator gen, SerializerProvider serializers) throws IOException {
+            gen.writeString(value.atZoneSameInstant(KST).format(FORMATTER));
+        }
+
+        @Override
+        public Class<OffsetDateTime> handledType() {
+            return OffsetDateTime.class;
+        }
+    }
 }

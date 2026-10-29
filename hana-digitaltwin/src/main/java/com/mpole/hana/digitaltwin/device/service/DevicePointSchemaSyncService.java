@@ -256,13 +256,16 @@ public class DevicePointSchemaSyncService {
         return scale;
     }
 
-    /** 이력 저장 방식 — CHANGE(기본, null 로 저장) / NONE. 그 외 값은 거절. */
+    /**
+     * 이력 저장 방식 — PERIODIC(기본, null 로 저장) / CHANGE / NONE. 그 외 값은 거절.
+     * 2026-10-28: 기본이 CHANGE → PERIODIC. 그 전까지 저장된 값은 전부 null(=기본)이라 옮길 데이터는 없다.
+     */
     private static String normalizeHistoryMode(String mode) {
         if (mode == null || mode.isBlank()) return null;
         String m = mode.trim().toUpperCase();
-        if ("CHANGE".equals(m)) return null;
-        if ("NONE".equals(m)) return m;
-        throw new IllegalArgumentException("이력 저장(historyMode)은 CHANGE 또는 NONE 입니다. 받은 값=" + mode);
+        if ("PERIODIC".equals(m)) return null;
+        if ("CHANGE".equals(m) || "NONE".equals(m)) return m;
+        throw new IllegalArgumentException("이력 저장(historyMode)은 PERIODIC, CHANGE, NONE 중 하나입니다. 받은 값=" + mode);
     }
 
     private static Map<String, PointSchemaDefinition> indexByTagName(List<PointSchemaDefinition> list) {

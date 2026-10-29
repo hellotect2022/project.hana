@@ -1,6 +1,8 @@
 package com.mpole.hana.digitaltwin.external.hqs.common;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.mpole.hana.digitaltwin.global.config.JacksonConfig.KstIsoDateTimeSerializer;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -17,6 +19,8 @@ public class HqsApiResponse<T> {
 
     private final String code;
     private final String message;
+
+    @JsonSerialize(using = KstIsoDateTimeSerializer.class)
     private final OffsetDateTime timestamp;
     private final T data;
 

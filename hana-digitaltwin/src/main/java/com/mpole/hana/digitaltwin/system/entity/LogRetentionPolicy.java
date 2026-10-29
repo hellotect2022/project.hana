@@ -22,6 +22,8 @@ public class LogRetentionPolicy extends DateEntity {
 
     public static final String KEY_ACCESS_LOG = "ACCESS_LOG";
     public static final String KEY_USAGE_LOG = "USAGE_LOG";
+    /** 장비 실시간 값 이력(tbl_device_value_history) — 2026-10-28 */
+    public static final String KEY_DEVICE_VALUE_HISTORY = "DEVICE_VALUE_HISTORY";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

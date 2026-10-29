@@ -12,9 +12,11 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * 디바이스 실시간 값 이력(append-only). device 별 bundle 1행을 계속 쌓는다.
+ * 디바이스 실시간 값 이력(append-only). 장비 단위 JSONB 스냅샷 — 5분 주기(PERIODIC)·태그 값 변화(CHANGE)·이벤트 발생(EVENT).
+ * 설계 2026-10-28: scripts/current-value/2026-10-28-value-history-periodic.sql, event 서버 ValueHistoryService.
  *
  * <p>PostgreSQL + TimescaleDB 하이퍼테이블(파티션: created_at 범위 + device_id 해시)이며,
  * 실제 테이블/하이퍼테이블/보존정책 생성은 DB 마이그레이션이 담당한다(ddl-auto 아님).
@@ -47,4 +49,16 @@ public class DeviceValueHistory {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "points", columnDefinition = "jsonb")
     private List<XnPointData> points;
+
+    /** 값의 원본 시각 (현재값 updated_at) — 2026-10-28 */
+    @Column(name = "source_updated_at")
+    private OffsetDateTime sourceUpdatedAt;
+
+    /** 저장 이유 PERIODIC / CHANGE / EVENT — 2026-10-28 */
+    @Column(name = "trigger_type", length = 16)
+    private String triggerType;
+
+    /** EVENT 일 때 tbl_event.event_id */
+    @Column(name = "event_id")
+    private UUID eventId;
 }
