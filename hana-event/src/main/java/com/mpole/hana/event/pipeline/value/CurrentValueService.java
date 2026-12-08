@@ -32,6 +32,7 @@ public class CurrentValueService {
     private final DatabaseClient postgresDatabaseClient;
     private final ObjectMapper objectMapper;
     private final ReactiveQueue reactiveQueue;
+    private final ValueHistoryService valueHistoryService;
 
     /** 병합 시험용 복사 테이블 — scripts/current-value/2026-10-26-current-value-merge-test.sql */
     static final String CURRENT_VALUE_TABLE = "tbl_device_current_value";
@@ -63,6 +64,8 @@ public class CurrentValueService {
                 .concatMap(bundles->{
                     //log.info("snapshot 용으로 수신하는 flux 데이타 {}",bundles.size());
                     return (merge ? mergeBulk(bundles, CURRENT_VALUE_TABLE) : upsertBulk(bundles))
+                            // 값 이력 CHANGE 판정(2026-10-28) — 커밋된 뒤라야 이력이 방금 값을 복사한다
+                            .doOnSuccess(v -> valueHistoryService.onCurrentValueWritten(bundles))
                             .doOnError(e -> log.error("[CurrentValue] 배치 스킵: {}", e.getMessage()))
                             .onErrorResume(e->Mono.empty());
                 })

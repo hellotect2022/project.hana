@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,7 @@ import java.util.Set;
  * <pre>
  *   scale       배율. 원본 × scale 이 저장·표시값. 1 이 아닌 포인트만 담는다 (수변전 전력·전력량 ÷1000 등)
  *   accumulate  누적 포인트. 5분 스냅샷 대상(금일·금월 전력량)
+ *   historyMode CHANGE 인 포인트 — 값이 바뀌면 바로 값 이력을 남긴다(2026-10-28, ValueHistoryService)
  * </pre>
  *
  * <p><b>배율은 Kafka 수신 직후 한 곳에서 적용한다</b>({@link #applyScale}, View01KafkaConsumer 가 호출). 그 뒤 현재값·값 이력·
@@ -40,26 +42,29 @@ public class PointMetaCache {
 
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(30);
 
-    /** 스키마 태그 설정을 포인트로 펼친다. 배율이 1 이 아니거나 누적인 포인트만. 장비 분류가 없으면 대상 아님 */
+    /** 스키마 태그 설정을 포인트로 펼친다. 배율이 1 이 아니거나 누적이거나 이력 CHANGE 인 포인트만. 장비 분류가 없으면 대상 아님 */
     private static final String LOAD_SQL = """
             SELECT p.point_id,
                    p.device_id,
                    CASE WHEN (s->>'scale') ~ '^-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$'
                         THEN (s->>'scale')::double precision END                    AS scale,
-                   COALESCE((s->>'accumulate')::boolean, false)                      AS accumulate
+                   COALESCE((s->>'accumulate')::boolean, false)                      AS accumulate,
+                   upper(btrim(COALESCE(s->>'historyMode', ''))) = 'CHANGE'          AS history_change
               FROM tbl_device_point p
               JOIN tbl_device d          ON d.device_id = p.device_id
               JOIN tbl_device_category c ON c.category_id = d.category_id
               CROSS JOIN LATERAL jsonb_array_elements(COALESCE(c.schema_definition, '[]'::jsonb)) s
              WHERE s->>'tagName' = p.tag_name
                AND (COALESCE((s->>'accumulate')::boolean, false)
-                    OR ((s->>'scale') IS NOT NULL AND (s->>'scale') NOT IN ('', '1', '1.0')))
+                    OR ((s->>'scale') IS NOT NULL AND (s->>'scale') NOT IN ('', '1', '1.0'))
+                    OR upper(btrim(COALESCE(s->>'historyMode', ''))) = 'CHANGE')
             """;
 
     private final DatabaseClient postgresDatabaseClient;
 
-    private record Snapshot(Map<Long, BigDecimal> scaleByPoint, Map<Long, Long> accumulateDeviceByPoint) {
-        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of());
+    private record Snapshot(Map<Long, BigDecimal> scaleByPoint, Map<Long, Long> accumulateDeviceByPoint,
+                            Set<Long> historyChangePoints) {
+        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), Set.of());
     }
 
     private volatile Snapshot snapshot = Snapshot.EMPTY;
@@ -88,15 +93,18 @@ public class PointMetaCache {
     private void refresh() {
         Map<Long, BigDecimal> scale = new HashMap<>();
         Map<Long, Long> accumulate = new HashMap<>();
+        Set<Long> historyChange = new HashSet<>();
         postgresDatabaseClient.sql(LOAD_SQL)
                 .map((row, meta) -> {
                     Long pointId = row.get("point_id", Long.class);
                     Long deviceId = row.get("device_id", Long.class);
                     Double s = row.get("scale", Double.class);
                     Boolean acc = row.get("accumulate", Boolean.class);
+                    Boolean change = row.get("history_change", Boolean.class);
                     if (pointId != null) {
                         if (s != null && s != 1.0d) scale.put(pointId, BigDecimal.valueOf(s));
                         if (Boolean.TRUE.equals(acc)) accumulate.put(pointId, deviceId);
+                        if (Boolean.TRUE.equals(change)) historyChange.add(pointId);
                     }
                     return pointId == null ? 0L : pointId;
                 })
@@ -105,15 +113,23 @@ public class PointMetaCache {
                 .block(BLOCK_TIMEOUT);
 
         Snapshot prev = snapshot;
-        snapshot = new Snapshot(Collections.unmodifiableMap(scale), Collections.unmodifiableMap(accumulate));
-        if (prev.scaleByPoint().size() != scale.size() || prev.accumulateDeviceByPoint().size() != accumulate.size()) {
-            log.info("[PointMetaCache] 포인트 설정 갱신. 배율 포인트={}, 누적 포인트={}", scale.size(), accumulate.size());
+        snapshot = new Snapshot(Collections.unmodifiableMap(scale), Collections.unmodifiableMap(accumulate),
+                Collections.unmodifiableSet(historyChange));
+        if (prev.scaleByPoint().size() != scale.size() || prev.accumulateDeviceByPoint().size() != accumulate.size()
+                || prev.historyChangePoints().size() != historyChange.size()) {
+            log.info("[PointMetaCache] 포인트 설정 갱신. 배율 포인트={}, 누적 포인트={}, 이력 CHANGE 포인트={}",
+                    scale.size(), accumulate.size(), historyChange.size());
         }
     }
 
     /** 누적(5분 스냅샷) 대상 point_id. */
     public Set<Long> accumulatePointIds() {
         return snapshot.accumulateDeviceByPoint().keySet();
+    }
+
+    /** 값이 바뀌면 바로 값 이력을 남기는(historyMode=CHANGE) point_id. */
+    public Set<Long> historyChangePointIds() {
+        return snapshot.historyChangePoints();
     }
 
     /**

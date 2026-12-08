@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * 디바이스 실시간 값 이력 1건(= 특정 시각의 장비 현재값 스냅샷).
- * triggerType PERIODIC(5분) / CHANGE(태그 값 변화) / EVENT(이벤트 발생, eventId 있음).
+ * triggerType PERIODIC(1분) / CHANGE(태그 값 변화) / EVENT(이벤트 발생, eventId 있음).
  */
 public record DeviceValueHistoryResponse(
         Long deviceId,

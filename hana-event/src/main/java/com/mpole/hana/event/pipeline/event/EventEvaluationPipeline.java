@@ -9,6 +9,7 @@ import com.mpole.hana.event.config.sink.ReactiveQueue;
 import com.mpole.hana.event.dto.EventHistoryDto;
 import com.mpole.hana.event.pipeline.event.dto.ActiveEvent;
 import com.mpole.hana.event.pipeline.event.dto.EvalOutcome;
+import com.mpole.hana.event.pipeline.value.ValueHistoryService;
 import com.mpole.hana.event.websocket.WebsocketBroadcastService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class EventEvaluationPipeline {
     private final WebsocketBroadcastService websocketBroadcastService;
     private final EventWriter eventWriter;
     private final EventControlClient controlClient;
+    private final ValueHistoryService valueHistoryService;
 
     /** 전이마다 활성맵 격자를 INFO 로 찍을지(개발자용, 2026-10-06). 기본 true. */
     @Value("${hdt.event.dump-active-on-change:true}")
@@ -120,6 +122,7 @@ public class EventEvaluationPipeline {
                 .flatMap(count -> {
                     log.info("[EventEvaluationPipeline] 이벤트 재활성. eventId={}, ruleId={}, deviceId={}, count={}",
                             ev.eventId(), ev.ruleId(), ev.deviceId(), count);
+                    valueHistoryService.recordEvent(ev.deviceId(), ev.eventId(), ev.occurredAt());
                     return websocketBroadcastService
                             .publish(EventHistoryDto.occurrence(ev.toBuilder().occurrenceCount(count).build()))
                             .thenReturn(count);
@@ -176,6 +179,8 @@ public class EventEvaluationPipeline {
                     }
                     logChannels(ev);
                     fireControls(ev, stateless);
+                    // 발생 순간 장비 상태를 값 이력에 남긴다(2026-10-28, 비동기). 해소·확인 때는 남기지 않는다
+                    valueHistoryService.recordEvent(ev.deviceId(), ev.eventId(), ev.occurredAt());
                     return websocketBroadcastService.publish(EventHistoryDto.occurrence(ev));
                 })
                 .onErrorResume(e -> {

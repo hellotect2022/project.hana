@@ -77,7 +77,16 @@ hdt:
   energy:
     snapshot-enabled: true                # false 면 5분 스냅샷을 찍지 않는다(금일·금월 기준값이 안 쌓임)
     snapshot-cron: "0 */5 * * * *"        # 5분 정각(KST)
-    meta-refresh-ms: 30000                # 스키마(누적·배율) 리로드 주기 = 관리자 설정의 최대 반영 지연
+    meta-refresh-ms: 30000                # 스키마(누적·배율·이력 CHANGE) 리로드 주기 = 관리자 설정의 최대 반영 지연
+
+  # 장비 값 이력(2026-10-28) — tbl_device_value_history 에 장비 단위 JSONB 스냅샷. 이유: PERIODIC / CHANGE / EVENT
+  #   켜기 전 scripts/current-value/2026-10-28-value-history-periodic.sql 을 먼저 실행할 것(컬럼·state 테이블)
+  #   보존 기간은 관리자 > 로그 보관 기간 > DEVICE_VALUE_HISTORY (digitaltwin 이 매일 03시 삭제)
+  value-history:
+    enabled: true
+    periodic-cron: "0 * * * * *"          # 1분 정각(KST). 새 값이 들어온 장비만 저장 (2026-11-02 5분→1분)
+    change-buffer-ms: 1000                # historyMode=CHANGE 태그 변화를 이 간격으로 모아 장비당 1행
+    event-delay-ms: 2000                  # 이벤트 발생 후 이만큼 뒤에 저장(현재값 병합이 끝나도록)
 
 management:
   server:

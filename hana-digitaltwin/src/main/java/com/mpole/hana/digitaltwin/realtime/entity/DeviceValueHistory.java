@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 디바이스 실시간 값 이력(append-only). 장비 단위 JSONB 스냅샷 — 5분 주기(PERIODIC)·태그 값 변화(CHANGE)·이벤트 발생(EVENT).
+ * 디바이스 실시간 값 이력(append-only). 장비 단위 JSONB 스냅샷 — 1분 주기(PERIODIC, 2026-11-02 5분→1분)·태그 값 변화(CHANGE)·이벤트 발생(EVENT).
  * 설계 2026-10-28: scripts/current-value/2026-10-28-value-history-periodic.sql, event 서버 ValueHistoryService.
  *
  * <p>PostgreSQL + TimescaleDB 하이퍼테이블(파티션: created_at 범위 + device_id 해시)이며,
