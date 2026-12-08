@@ -1,0 +1,42 @@
+// 버전은 하나드림 루트(hana-root)와 맞춘다: Gradle 8.11.1 · Spring Boot 3.4.1 · dependency-management 1.1.7 · Java 21
+// (독립 빌드 — 루트 settings.gradle 에 포함하지 않음)
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.4.1'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.mpole.hana'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	// API 문서 UI: Scalar (/scalar). springdoc 2.8.x = Boot 3.4/3.5 계열.
+	// 2.8.15+ 부터 scalar-webmvc(정렬 등 설정 지원) 사용 — 2.8.13·14 는 scalar 0.1.x 라 tag-sorter·operation-sorter 가 무시됨
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-scalar:2.8.17'
+	compileOnly 'org.projectlombok:lombok'
+	runtimeOnly 'org.postgresql:postgresql'
+	annotationProcessor 'org.projectlombok:lombok'
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testCompileOnly 'org.projectlombok:lombok'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}

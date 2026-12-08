@@ -1,0 +1,156 @@
+spring:
+  application:
+    name: hana-hqs-building
+  profiles:
+    default: local
+
+  # ─────────────────────────────────────────────────────────────
+  # Virtual Thread (mpole API 표준 ADR-001)
+  #  - Tomcat 요청 처리, @Async, @Scheduled 가 모두 Virtual Thread 로 실행된다.
+  #  - 요청 스레드 수는 사실상 무제한 → 동시 DB 작업 수는 아래 Hikari 풀이 정한다.
+  #  - Java 21: synchronized 블록 안에서 오래 블로킹하면 캐리어 스레드가 묶인다(pinning).
+  #    긴 블로킹 구간에는 ReentrantLock 을 쓴다.
+  # ─────────────────────────────────────────────────────────────
+  threads:
+    virtual:
+      enabled: true
+
+  # ── DB (PostgreSQL) ── datasource 정의는 여기 한 곳에만 둔다.
+  # ${DB_*} 값은 환경변수 → 없으면 프로필 파일(application-local.yml 등)의 같은 이름 키에서 찾는다.
+  # 기본값을 두지 않는다 — 값이 빠지면 엉뚱한 DB 에 붙지 않고 시작 단계에서 실패한다.
+  datasource:
+    # 전용 스키마 hqs_building 만 사용한다 (하나드림 core 스키마와 완전 분리)
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?currentSchema=hqs_building
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    # ── DB 커넥션 풀 (HikariCP) — Virtual Thread 환경의 실제 동시성 상한 ──
+    hikari:
+      pool-name: hana-hqs-building-db
+      maximum-pool-size: ${DB_POOL_MAX:20}   # 동시 DB 작업 최대 수
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 3000              # 풀에서 커넥션을 기다리는 최대 시간(ms). 짧게 두고 초과는 에러로 드러낸다
+      validation-timeout: 2000
+      idle-timeout: 600000                  # 10분
+      max-lifetime: 1800000                 # 30분 (DB/방화벽 idle 끊김보다 짧게)
+      keepalive-time: 300000                # 5분
+      leak-detection-threshold: 20000       # 20초 이상 반환 안 되면 경고 로그
+
+  # ── DB 접근: JdbcClient + SQL 파일 (mpole API 표준 ADR-003) ──
+  # SQL 은 src/main/resources/sql/{도메인}/{쿼리}.sql — 한 파일에 쿼리 하나.
+  # 스키마 자동 변경 없음(JPA·Flyway 미사용). DDL 은 프로젝트 db/*.sql 을 DBA 가 수동 실행한다.
+  jdbc:
+    template:
+      query-timeout: 10s                    # 쿼리 하나의 최대 실행 시간
+      fetch-size: 500                       # 대량 조회 시 한 번에 가져올 행 수
+
+  # ── @Async 실행기 ──
+  # Virtual Thread 가 켜져 있으면 SimpleAsyncTaskExecutor(작업마다 새 Virtual Thread)가 쓰인다.
+  # 스레드 풀 대신 concurrency-limit 로 동시 실행 수를 제한한다.
+  task:
+    execution:
+      thread-name-prefix: async-
+      simple:
+        concurrency-limit: ${ASYNC_CONCURRENCY_LIMIT:200}
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+    # ── @Scheduled 실행기 ──
+    scheduling:
+      thread-name-prefix: sched-
+      simple:
+        concurrency-limit: ${SCHED_CONCURRENCY_LIMIT:10}
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: ${SERVER_PORT:8095}   # 하나드림 8081·8082·8085·8090·8091·8888 과 겹치지 않게
+  shutdown: graceful
+  # ── Tomcat ──
+  # Virtual Thread 사용 시 요청 워커는 Virtual Thread 이므로 threads.max 는 쓰이지 않는다.
+  # 대신 연결 수 · 대기열 · 타임아웃으로 들어오는 부하를 제한한다.
+  tomcat:
+    max-connections: 8192
+    accept-count: 200
+    connection-timeout: 5s
+    keep-alive-timeout: 15s
+    max-keep-alive-requests: 1000
+    threads:
+      max: 200            # Virtual Thread 를 끌 때를 대비한 플랫폼 스레드 풀 값
+      min-spare: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  cors:
+    # 쉼표로 구분. 예: CORS_ALLOWED_ORIGINS=https://monitor.example.com,http://10.0.0.5:3000
+    # 비어 있으면 다른 출처의 브라우저 호출을 막는다. "*" 는 쓰지 않는다 (표준 §8).
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:}
+
+  # 통계·버킷 기준 시간대
+  zone: Asia/Seoul
+
+  # ── 현대오토에버 HQS Partner API ──
+  # base-url 은 임시 라우터 주소 → 정식 주소가 나오면 환경변수 PARTNER_BASE_URL 만 바꾼다.
+  # client-id / client-value 는 기본값 없음 — 문서·코드·yml 에 값을 쓰지 않는다 (환경변수 전용).
+  partner:
+    base-url: ${PARTNER_BASE_URL:http://100.78.173.16/partner-api}
+    client-id: ${PARTNER_CLIENT_ID:}
+    client-value: ${PARTNER_CLIENT_VALUE:}
+    connect-timeout: 3s
+    read-timeout: 30s          # 전체 좌석·사물함 조회 ~1초 (실측), 여유
+    token-refresh-before: 10m  # 토큰(24h) 만료 10분 전 재발급
+
+  # ── 동기화 ──
+  # enabled=false 이면 스케줄 실행 안 함(수동 트리거 API 는 동작). 운영 서버 한 대에서만 true.
+  sync:
+    enabled: ${SYNC_ENABLED:false}
+    master-on-startup: true
+    master-cron: "0 30 3 * * *"
+    usage-cron: "0 */5 * * * *"
+    usage-interval-minutes: 5            # 스냅샷 슬롯·평균 사용시간 계수 — usage-cron 과 반드시 일치
+    reservation-cron: "0 2/10 * * * *"
+    congestion-cron: "30 * * * * *"
+    daily-aggregate-cron: "0 10 0 * * *"
+    retention-cron: "0 0 4 * * *"
+    master-delete-guard-ratio: 0.5       # 수신 건수가 기존 활성 건수의 이 비율 미만이면 소프트 삭제 생략
+    business-start-hour: 8               # 기간 사용률 계산 구간 [start, end) — KST
+    business-end-hour: 19
+    retention:
+      seat-snapshot-days: 90
+      floor-snapshot-days: 400           # 약 13개월
+      congestion-days: 400
+      sync-log-days: 90
+      raw-payload-days: 14
+
+  # ── 관리 API(/api/v1/admin/**) 키 — 헤더 X-Admin-Key. 비어 있으면 관리 API 전부 거부 ──
+  admin:
+    api-key: ${ADMIN_API_KEY:hqs-admin}
+
+springdoc:
+  paths-to-match: /api/**
+  api-docs:
+    enabled: false
+
+# API 문서 UI: Scalar (/scalar). 스펙은 springdoc 의 /v3/api-docs 를 읽는다. 운영에서는 끈다
+scalar:
+  enabled: false
+  operation-sorter: alpha   # API 순서 = @Operation(summary) 글자순. 번호는 "00.01" 처럼 자릿수를 맞춘다 ("00.10" < "00.2")
+  tag-sorter: alpha         # 태그(묶음) 순서 = @Tag(name) 글자순
+
+logging:
+  pattern:
+    # 로그 줄마다 requestId (RequestIdFilter 가 MDC 에 넣음). 요청 밖 로그는 빈칸
+    correlation: "[%X{requestId:-}] "

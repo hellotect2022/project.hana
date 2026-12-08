@@ -1,0 +1,1 @@
+DELETE FROM tbl_seat_usage_current
