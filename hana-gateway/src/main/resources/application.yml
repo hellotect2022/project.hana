@@ -66,7 +66,7 @@ storage:
       max-acquire-time: 10s   # 이 시간 안에 연결을 못 얻으면 에러(무한 대기 방지)
 
 hdt:
-  # 외부(SI) 뷰 테이블 연동 — 뷰 하나당 블록 하나. 뷰가 늘면 view03 블록을 추가한다.
+  # 외부(SI) 뷰 테이블 연동 — 뷰 하나당 블록 하나. 뷰 가 늘면 view03 블록을 추가한다.
   dbview:
     # 뷰 #01 — 관제점 값(vwDigitalTwin_01)
     # 장비별 포인트 골격(tbl_device_point)을 메모리에 두고 뷰 값을 그 칸에 채운 뒤,
@@ -95,7 +95,7 @@ hdt:
       state-map: {"1": NORMAL, "2": DISCONNECTED, "3": DISCONNECTED}
       # 기동 시 이 뷰의 장치 목록을 tbl_device_infra 에 upsert(2026-10-16). View02 스케줄러 기동 시 실행 — enabled=true 여야 돈다.
       # 신규 = REPEATER·UNKNOWN·{"source":"vwDigitalTwin_02"}, 기존 = infra_name 만 DEVICE_NAME 으로 갱신
-      bootstrap-infra-on-start: true
+      bootstrap-infra-on-start: false
 
   # 주차 입차·출차 적재(2026-10-13) — 주차 MSSQL 프로시저 → PostgreSQL tbl_parking_in/out. Kafka 안 거침
   parking:

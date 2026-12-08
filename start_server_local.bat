@@ -5,7 +5,9 @@ setlocal enabledelayedexpansion
 :: ==========================================
 :: 1. 고정할 기본 파일 이름 정의
 :: ==========================================
-set "JAR_NAME=hana-event-0.0.1-SNAPSHOT.jar"
+:: JAR 파일명에는 빌드마다 바뀌는 버전(예: 1.0.71+aafea07)이 들어가므로 이름을 고정하지 않는다.
+:: 접두사로 찾고, 여러 개면 가장 최근 파일을 실행한다(-plain.jar 는 제외).
+set "JAR_PREFIX=hana-event-"
 set "LOG_CONFIG=logback-spring.xml"
 set "CONFIG_NAME=event-application"
 set "SERVICE_NAME=이벤트 서버"
@@ -18,14 +20,39 @@ echo ===================================================
 
 :: 자바 실행 옵션을 누적할 변수 초기화
 set "JAVA_OPTS=-Dfile.encoding=UTF-8 -Dconsole.encoding=UTF-8"
+
+:: ==========================================
+:: JVM 메모리 옵션 (nssm 스크립트와 동일하게 유지할 것)
+:: ==========================================
+:: 상한 미지정이면 물리 RAM의 1/4 까지 커진다(85GB 장비면 약 21GB). 그러면 문제가
+:: 한참 뒤에, 열지도 못할 크기의 덤프로 터진다. 빨리·작게 터지는 편이 원인 파악에 낫다.
+:: Xms 를 낮게 두는 건 작업관리자에서 증가 여부를 눈으로 보려는 것.
+set "HEAP_MIN=512m"
+set "HEAP_MAX=4g"
+set "DIRECT_MAX=512m"
+set "DUMP_PATH=.\dump"
+if not exist "%DUMP_PATH%" mkdir "%DUMP_PATH%"
+
+set "JAVA_OPTS=%JAVA_OPTS% -Xms%HEAP_MIN% -Xmx%HEAP_MAX% -XX:MaxDirectMemorySize=%DIRECT_MAX%"
+set "JAVA_OPTS=%JAVA_OPTS% -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=%DUMP_PATH%"
+set "JAVA_OPTS=%JAVA_OPTS% -Xlog:gc*:file=%DUMP_PATH%\gc.log:time,uptime:filecount=5,filesize=10M"
+set "JAVA_OPTS=%JAVA_OPTS% -XX:NativeMemoryTracking=summary"
 set "APP_ARGS="
 
-:: 1. JAR 파일 체크 (없으면 대기 후 재시도)
-if exist "%JAR_NAME%" (
-    echo [확인] JAR 파일 발견: %JAR_NAME%
+:: 1. JAR 파일 찾기 (재시작 때마다 다시 찾으므로 새로 복사한 jar 도 반영된다)
+set "JAR_NAME="
+set "JAR_COUNT=0"
+for /f "delims=" %%F in ('dir /b /o-d "%JAR_PREFIX%*.jar" 2^>nul ^| findstr /v /i /c:"-plain.jar"') do (
+    set /a JAR_COUNT+=1
+    if not defined JAR_NAME set "JAR_NAME=%%F"
+)
+
+if defined JAR_NAME (
+    echo [확인] JAR 파일 발견: !JAR_NAME!
+    if !JAR_COUNT! gtr 1 echo [주의] %JAR_PREFIX%*.jar 가 !JAR_COUNT!개 있습니다. 가장 최근 파일을 실행합니다.
 ) else (
     echo ===================================================
-    echo [에러] 실행할 필수 JAR 파일이 없습니다: %JAR_NAME%
+    echo [에러] 실행할 필수 JAR 파일이 없습니다: %JAR_PREFIX%*.jar
     echo [안내] 파일을 확인한 후 다시 실행해 주세요.
     echo ===================================================
     pause

@@ -21,6 +21,7 @@ Thumbs.db
 
 # Logs
 *.log
+/logs/
 
 /hana-common/bin/
 /hana-digitaltwin/bin/
@@ -28,6 +29,7 @@ Thumbs.db
 /hana-gateway/bin/
 
 # Claude 오케스트레이션 산출물 (mpole 브랜치 제외)
-/.claude/
-/docs/
-/qa/
+/.claude/settings.local.json
+#/.claude/
+#/docs/
+#/qa/

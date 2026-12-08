@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//g/내 드라이브/obsidian/tech/wiki/**)",
+      "Read(//g/내 드라이브/obsidian/mpole/hanadream/**)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(powershell -NoProfile -Command \"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Content -Raw -Encoding UTF8 -LiteralPath 'G:\\\\내 드라이브\\\\obsidian\\\\mpole\\\\hanadream\\\\CLAUDE-master.md'\")",
+      "Bash(powershell -NoProfile -Command \"\\(Get-Content -Raw -Encoding UTF8 -LiteralPath 'G:\\\\내 드라이브\\\\obsidian\\\\mpole\\\\hanadream\\\\CLAUDE-master.md'\\).Length\")",
+      "Read(//g/내 드라이브/obsidian/mpole/hanadream/history/**)",
+      "Read(//g/내 드라이브/obsidian/mpole/hanadream/domains/**)",
+      "Bash(F=\"/d/HDD/05-02.hanadream/.claude/settings.local.json\" *)"
+    ],
+    "additionalDirectories": [
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\architecture",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\data",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\domains",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\frontend",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\history",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream-agents\\.claude-plugin",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream-agents\\agents",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream-agents",
+      "D:\\HDD\\05-02.hanadream\\.claude",
+      "G:\\내 드라이브\\obsidian\\mpole\\hanadream\\journal"
+    ]
+  }
+}

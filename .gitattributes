@@ -1,0 +1,22 @@
+# 모든 텍스트 파일의 줄바꿈을 CRLF로 강제 고정
+* text eol=crlf
+
+# ── 예외: 쉘 스크립트는 LF 고정 ───────────────────────────────
+# CRLF 로 체크아웃되면 Linux/macOS/CI 에서 실행 자체가 안 된다:
+#   gradlew: /bin/sh^M: bad interpreter: No such file or directory
+# `* text eol=crlf` 가 gradlew 까지 잡으므로 반드시 아래로 되돌려야 한다.
+*.sh      text eol=lf
+*.bash    text eol=lf
+gradlew   text eol=lf
+
+# 바이너리 파일(이미지, jar 등)은 줄바꿈 변환 대상에서 제외
+*.png binary
+*.jpg binary
+*.gif binary
+*.jar binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.xlsx binary
+*.pdf binary

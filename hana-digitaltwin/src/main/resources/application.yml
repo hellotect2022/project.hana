@@ -10,6 +10,7 @@ springdoc:
     # 💡 기본 펼침 상태 설정 (none으로 하면 모두 접힌 채로 시작합니다)
     doc-expansion: none
     path: /swagger-ui.html   # 👈 /swagger-ui/index.html 대신 이렇게 변경하세요!
+    tags-sorter: alpha          # 태그를 이름순으로
     #path: /swagger-ui/index.html
 
 
