@@ -44,6 +44,10 @@ public class Device extends DateEntity {
 
     private String description;
 
+    @Column(name = "location_detail")
+    @Comment("상세 위치(자유 입력) — 예: 12층 남측 회의실 천장")
+    private String locationDetail;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private DeviceCategory category;

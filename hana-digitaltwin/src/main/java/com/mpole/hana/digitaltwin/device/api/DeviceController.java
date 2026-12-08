@@ -46,19 +46,17 @@ public class DeviceController {
     private final DevicePointMappingExcelService devicePointMappingExcelService;
     private final DeviceExcelService deviceExcelService;
 
-    //region swagger 🔄 장비 및 포인트 저장 명세서
+    //region swagger 🔄 장비 등록 명세서
     @Operation(
-            summary = "장비 및 포인트 저장",
-            description = "새로운 장비 정보와 해당 장비에 연결된 데이터 수집 포인트(Point) 목록을 함께 저장하거나 수정합니다.",
-            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "저장 및 수정할 장비와 포인트 데이터 정보",
-                    required = true,
-                    content = @Content(schema = @Schema(implementation = DeviceUpdateRequest.class))
-            )
+            summary = "장비 등록 (포인트 함께 등록 가능)",
+            description = """
+                    새 장비를 등록합니다. **신규 생성 전용** — 수정은 PATCH /api/device/{deviceId}.
+                    필드별 규칙은 아래 Schema(DeviceCreateRequest) 설명을 보세요.
+                    """
     )
     //endregion
     @PostMapping
-    public ResponseEntity<ApiResponse<DeviceResponse>> saveDevices(@RequestBody DeviceUpdateRequest request) {
+    public ResponseEntity<ApiResponse<DeviceResponse>> saveDevices(@RequestBody DeviceCreateRequest request) {
         log.info("장비 저장: deviceKey={}, points={}", request.deviceKey(), request.points() != null ? request.points().size() : 0);
         DeviceResponse created = deviceService.saveDevice(request);
         int pointCount = request.points() != null ? request.points().size() : 0;
@@ -265,34 +263,21 @@ public class DeviceController {
 
     //region 🔄 장비 정보 수정 명세서
     @Operation(
-            summary = "장비 정보 수정",
-            description = "특정 장비 ID(deviceId)를 지정하고, 수정할 장비 정보 및 포인트 데이터를 Body에 담아 업데이트합니다.",
+            summary = "장비 정보 수정 (부분 수정)",
+            description = """
+                    **보낸 필드만 바꿉니다. null 이거나 생략한 필드는 기존 값을 유지**합니다.
+                    바꿀 필드만 담아 보내세요(예: 알람 토글은 {"alarmState": false} 만).
+                    필드별 규칙(비우는 방법, 자동 재생성 등)은 아래 Schema(DevicePatchRequest) 설명을 보세요.
+                    """,
             parameters = {
                     @Parameter(name = "deviceId", description = "수정할 장비 ID", example = "100", required = true)
-            },
-            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "수정할 장비 및 포인트 데이터 정보",
-                    required = true,
-                    content = @Content(
-                            schema = @Schema(implementation = DeviceUpdateRequest.class),
-                            examples = @ExampleObject(
-                                    name = "장비 수정 예시",
-                                    value = """
-                                            {
-                                              "categoryId": 12,
-                                              "description" : "설명",
-                                              "active" :true
-                                            }
-                                            """
-                            )
-                    )
-            )
+            }
     )
     //endregion
     @PatchMapping("/{deviceId}")
     public ResponseEntity<ApiResponse<DeviceResponse>> updateDevice(
             @PathVariable Long deviceId,
-            @RequestBody DeviceUpdateRequest request) {
+            @RequestBody DevicePatchRequest request) {
         DeviceResponse updated = deviceService.updateDevice(deviceId, request);
         return ResponseEntity.ok(ApiResponse.success("장비 정보 수정", updated));
     }
@@ -357,8 +342,14 @@ public class DeviceController {
 
     //region swagger 🔄 장비 배치정보 단일 저장 명세서
     @Operation(
-            summary = "장비 배치정보 단일 저장",
-            description = "여러 장비의 배치정보(위치/회전/스케일 등)를 단일 트랜잭션으로 저장/수정합니다."
+            summary = "장비 배치정보 저장 (1대)",
+            description = """
+                    장비 1대의 배치정보(존·위치·회전·스케일)를 저장합니다. 배치가 없으면 새로 만들고, 있으면 고칩니다.
+
+                    ⚠ PUT 이지만 필드마다 덮어쓰기 규칙이 다릅니다 — **deviceName·description·unityZoneId 는 항상 덮어씀**
+                    (null 이면 지워짐), 위치·회전·스케일·locationDetail 은 null=유지.
+                    필드별 상세는 아래 Schema(DevicePlacementRequest) 설명을 보세요.
+                    """
     )
     //endregion
     @PutMapping("/placement")
@@ -371,7 +362,12 @@ public class DeviceController {
     //region swagger 🔄 장비 배치정보 일괄 저장 명세서
     @Operation(
             summary = "장비 배치정보 일괄 저장",
-            description = "여러 장비의 배치정보(위치/회전/스케일 등)를 단일 트랜잭션으로 일괄 저장/수정합니다."
+            description = """
+                    여러 장비의 배치정보를 한 번에 저장합니다. 각 항목에 PUT /api/device/placement 와 같은 규칙을 적용합니다
+                    (deviceName·description 항상 덮어씀, locationDetail 은 null=유지).
+
+                    한 트랜잭션이라 한 건이라도 실패하면 전체가 저장되지 않습니다. 빈 목록은 거부됩니다.
+                    """
     )
     //endregion
     @PutMapping("/placement/bulk")

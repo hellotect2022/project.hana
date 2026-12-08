@@ -12,7 +12,8 @@ import com.mpole.hana.digitaltwin.device.dto.DevicePointRegisterItem;
 import com.mpole.hana.digitaltwin.device.dto.DevicePointResponse;
 import com.mpole.hana.digitaltwin.device.schema.PointSchemaIndex;
 import com.mpole.hana.digitaltwin.device.dto.DeviceResponse;
-import com.mpole.hana.digitaltwin.device.dto.DeviceUpdateRequest;
+import com.mpole.hana.digitaltwin.device.dto.DeviceCreateRequest;
+import com.mpole.hana.digitaltwin.device.dto.DevicePatchRequest;
 import com.mpole.hana.digitaltwin.device.entity.Device;
 import com.mpole.hana.digitaltwin.device.entity.DeviceCategory;
 import com.mpole.hana.digitaltwin.device.entity.DeviceCategoryDepth;
@@ -101,7 +102,7 @@ public class DeviceService {
     }
 
     @Transactional
-    public DeviceResponse saveDevice(DeviceUpdateRequest request) {
+    public DeviceResponse saveDevice(DeviceCreateRequest request) {
         if (request.deviceKey() != null && deviceRepository.existsByDeviceKey(request.deviceKey())) {
             throw new IllegalStateException("이미 사용 중인 deviceKey 입니다: " + request.deviceKey());
         }
@@ -112,11 +113,11 @@ public class DeviceService {
                 .deviceKey(request.deviceKey())
                 .active(request.active())
                 .description(request.description())
+                .locationDetail(trimToNull(request.locationDetail()))
                 .propertyInfo(request.propertyInfo())
                 .build();
 
-        // 3D 에셋은 더 이상 디바이스가 아닌 카테고리(defaultAsset) 기준으로 렌더한다.
-        // request.assetId() 는 하위호환을 위해 남겨두되 사용하지 않는다(deprecated).
+        // 3D 에셋은 디바이스가 아닌 카테고리(defaultAsset) 기준으로 렌더한다(요청에 assetId 없음 — 2026-11-12 DTO 분리 때 제거).
 
         if (request.categoryId() != null) {
             DeviceCategory category = deviceCategoryRepository.findById(request.categoryId())
@@ -576,7 +577,7 @@ public class DeviceService {
     }
 
     @Transactional
-    public DeviceResponse updateDevice(Long deviceId, DeviceUpdateRequest request) {
+    public DeviceResponse updateDevice(Long deviceId, DevicePatchRequest request) {
         Device device = deviceRepository.findById(deviceId)
                 .orElseThrow(() -> new RuntimeException("장비를 찾을 수 없습니다. id=" + deviceId));
 
@@ -591,6 +592,10 @@ public class DeviceService {
         }
         if (request.description() != null) {
             device.setDescription(request.description());
+        }
+        // 상세 위치: null=미변경, ""/공백=비움(NULL)
+        if (request.locationDetail() != null) {
+            device.setLocationDetail(trimToNull(request.locationDetail()));
         }
         if (request.active() != null) {
             device.setActive(request.active());
@@ -614,13 +619,11 @@ public class DeviceService {
             device.setPropertyInfo(request.propertyInfo());
         }
 
-        // 상태값 갱신(제공된 경우만). alarm_state=false 면 hana-event 평가기가 알람 억제(캐시 반영 지연 존재).
-//        if (request.alarmState() != null) {
-//            device.setAlarmState(request.alarmState());
-//        }
-//        if (request.operationState() != null) {
-//            device.setOperationState(request.operationState());
-//        }
+        // 알람 스위치(제공된 경우만). alarm_state=false 면 hana-event 평가기가 알람 억제(캐시 반영 지연 존재).
+        // 2026-11-12 주석 해제 — 관리자 알람 토글(장비 관리 목록·상세 모달)이 이 값만 보내는데 반영이 꺼져 있었다.
+        if (request.alarmState() != null) {
+            device.setAlarmState(request.alarmState());
+        }
 
         // 소속 인프라 지정(제공된 경우만). 해제(null 설정)는 PUT /api/device-infra/mapping 경유.
         if (request.infraId() != null) {
@@ -637,9 +640,6 @@ public class DeviceService {
             deviceCurrentValueRepository.upsertConnectionState(
                     deviceId, device.getDeviceKey(), request.connectionState().name());
         }
-
-        // 3D 에셋은 카테고리(defaultAsset) 기준으로 렌더한다.
-        // request.assetId() 는 하위호환을 위해 남겨두되 사용하지 않는다(deprecated).
 
         boolean categoryChanged = request.categoryId() != null
                 && !Objects.equals(previousCategoryId, request.categoryId());

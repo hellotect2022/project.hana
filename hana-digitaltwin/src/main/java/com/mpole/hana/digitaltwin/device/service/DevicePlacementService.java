@@ -24,6 +24,10 @@ public class DevicePlacementService {
 
         device.setDeviceName(req.deviceName());
         device.setDescription(req.description());
+        // 상세 위치: null=미변경(배치 저장이 지우지 않게), ""/공백=비움(NULL)
+        if (req.locationDetail() != null) {
+            device.setLocationDetail(trimToNull(req.locationDetail()));
+        }
 
         DevicePlacement p = device.getPlacement();
 
@@ -54,5 +58,13 @@ public class DevicePlacementService {
     public void deleteByDeviceIds(List<Long> deviceIds) {
         List<Device> devices = deviceRepository.findAllById(deviceIds);
         devices.forEach(Device::clearPlacement);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }
