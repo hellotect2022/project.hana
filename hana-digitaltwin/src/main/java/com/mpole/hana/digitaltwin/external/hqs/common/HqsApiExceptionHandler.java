@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -38,6 +39,20 @@ public class HqsApiExceptionHandler {
                 .map(e -> e.getField() + ": " + e.getDefaultMessage())
                 .collect(Collectors.joining(", "));
         log.warn("HQS 요청 검증 실패: {}", detail);
+        return ResponseEntity.ok(withDetail(HqsResponseCode.REQUEST_INVALID_PARAM, detail));
+    }
+
+    /**
+     * 요청 본문을 읽지 못함 — JSON 문법 오류, 날짜 형식(오프셋 없는 일시 등)·타입이 안 맞는 값.
+     *
+     * <p>없으면 {@link #handleAny} 로 떨어져 사유 없는 IF999 가 나가 HQS 가 무엇을 고칠지 모른다.
+     * 가장 안쪽 원인 메시지만 싣는다(Jackson 메시지 앞부분에 클래스명이 섞여 길다).</p>
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<HqsApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
+        Throwable cause = ex.getMostSpecificCause();
+        String detail = cause.getMessage() == null ? null : cause.getMessage().lines().findFirst().orElse(null);
+        log.warn("HQS 요청 본문 해석 실패: {}", detail);
         return ResponseEntity.ok(withDetail(HqsResponseCode.REQUEST_INVALID_PARAM, detail));
     }
 
