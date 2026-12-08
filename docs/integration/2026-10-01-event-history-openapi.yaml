@@ -1,0 +1,336 @@
+openapi: 3.0.3
+info:
+  title: Hana DigitalTwin — 이벤트 이력 API
+  version: "2026-10-01"
+  description: |
+    `tbl_event`(이벤트 발생 이력) 조회 API. 웹 관리자(이벤트 관리 > 이벤트 이력)와 Unity 관리자 화면이 같이 쓴다.
+
+    **완료 여부(`completed`) = `ackedAt` 존재 여부**(관제자 확인). 2026-10-02 기획 확정 — 확인이 알람을 닫는 유일한 행위다.
+    해소(`clearedAt`)·재발 횟수(`occurrenceCount`)는 참고값으로 같이 내려간다. 클라이언트 기동 시 `completed=false` 로 미확인 알람을 복구한다.
+    알람 처리 규칙 전체는 `2026-10-02-event-alarm-client-rules.md` 참고.
+
+    실행 중인 서버의 Swagger UI 는 `http://{host}:8084/swagger-ui/index.html` (Event 태그) 에서 같은 내용을 볼 수 있다.
+    이 파일은 Unity 등 외부 팀에 전달하기 위한 정본 사본이다.
+
+servers:
+  - url: http://{host}:8084
+    variables:
+      host:
+        default: localhost
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Event History
+    description: 이벤트 발생 이력 조회 · 집계 · 알람명 선택지
+
+paths:
+  /api/event/history:
+    get:
+      operationId: getEventHistory
+      tags: [Event History]
+      summary: 이벤트 이력 조회 (페이징)
+      description: |
+        발생시각(`occurredAt`) 내림차순 고정. 모든 필터는 선택이며 생략하면 조건에서 빠진다.
+        `categoryId` 에 대·중분류를 주면 서버가 하위 소분류 전체로 확장한다(장비의 현재 분류 기준).
+      parameters:
+        - $ref: '#/components/parameters/categoryId'
+        - $ref: '#/components/parameters/floorId'
+        - $ref: '#/components/parameters/ruleId'
+        - $ref: '#/components/parameters/deviceId'
+        - $ref: '#/components/parameters/level'
+        - $ref: '#/components/parameters/q'
+        - name: completed
+          in: query
+          required: false
+          description: "`true`=완료(확인됨, ackedAt 있음) · `false`=미완료(미확인) · 생략=전체"
+          schema: { type: boolean }
+          example: false
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - name: page
+          in: query
+          description: 0-base 페이지 번호
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          description: 페이지 크기
+          schema: { type: integer, minimum: 1, default: 20 }
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAlarmHistoryPage'
+              example:
+                success: true
+                message: 알람 이력 조회
+                data:
+                  content:
+                    - eventId: 01a0f53d-cc42-7101-a11c-71726ef1bca1
+                      ruleId: 9
+                      ruleName: 화장실-청소요청
+                      eventCode: WC_CLEAN
+                      level: CAUTION
+                      deviceId: 24018
+                      deviceName: 11F 여자화장실 1번 부스 버튼
+                      deviceKey: ELEC_BTN_TB_WC-11F-W01-B01
+                      floorName: 11F
+                      zoneName: WC_11F_W01
+                      categoryId: 12
+                      categoryName: 물리버튼
+                      occurredAt: "2026-10-01T11:14:23.038+09:00"
+                      clearedAt: "2026-10-01T11:14:23.038+09:00"
+                      ackedAt: null
+                      occurrenceCount: 1
+                      completed: false
+                  page:
+                    totalElements: 1
+                    totalPages: 1
+                    number: 0
+                    size: 20
+                    first: true
+                    last: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/event/history/stats:
+    get:
+      operationId: getEventHistoryStats
+      tags: [Event History]
+      summary: 이벤트 이력 집계 (화면 상단 카드)
+      description: |
+        `/api/event/history` 와 **같은 필터**로 발행 이벤트 수·완료(해소)·미완료(성립 중) 건수를 돌려준다.
+        표와 숫자를 맞추려면 파라미터를 목록 호출과 똑같이 넘긴다(`page`/`size`/`completed` 는 받지 않는다 — 완료·미완료를 둘 다 세기 때문).
+        `open = total - completed`.
+      parameters:
+        - $ref: '#/components/parameters/categoryId'
+        - $ref: '#/components/parameters/floorId'
+        - $ref: '#/components/parameters/ruleId'
+        - $ref: '#/components/parameters/deviceId'
+        - $ref: '#/components/parameters/level'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAlarmHistoryStats'
+              example:
+                success: true
+                message: 알람 이력 집계
+                data: { total: 128, completed: 117, open: 11 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/event/history/rules:
+    get:
+      operationId: getEventHistoryRuleOptions
+      tags: [Event History]
+      summary: 알람명 선택지 (드롭다운)
+      description: 실제로 발생한 적 있는 (ruleId, ruleName) 만 돌려준다. 한 번도 뜨지 않은 규칙은 제외.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: 이 시각 이후 발생분만. 생략 시 전체 기간
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAlarmRuleOptions'
+              example:
+                success: true
+                message: 알람명 목록 조회
+                data:
+                  - { ruleId: 9, ruleName: 화장실-청소요청 }
+                  - { ruleId: 10, ruleName: 화장실-점검요청 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "로그인 API 로 받은 JWT 를 `Authorization: Bearer {token}` 으로 보낸다."
+
+  parameters:
+    categoryId:
+      name: categoryId
+      in: query
+      required: false
+      description: 장비 카테고리 ID. 대·중분류를 넘기면 하위 소분류 전체로 확장(장비의 현재 분류 기준)
+      schema: { type: integer, format: int64 }
+      example: 12
+    floorId:
+      name: floorId
+      in: query
+      required: false
+      description: 층 ID (장비 배치 기준)
+      schema: { type: integer, format: int64 }
+      example: 4
+    ruleId:
+      name: ruleId
+      in: query
+      required: false
+      description: 알람명(규칙) ID — `/api/event/history/rules` 선택지
+      schema: { type: integer, format: int64 }
+      example: 9
+    deviceId:
+      name: deviceId
+      in: query
+      required: false
+      description: 특정 장비만
+      schema: { type: integer, format: int64 }
+      example: 24018
+    level:
+      name: level
+      in: query
+      required: false
+      description: 심각도. 라벨은 `GET /api/event/meta` 의 `level` 참조
+      schema:
+        type: string
+        enum: [CAUTION, WARNING, CRITICAL]
+      example: CRITICAL
+    q:
+      name: q
+      in: query
+      required: false
+      description: 검색어 — 알람명 · 장비명 · 장비키 부분일치(대소문자 무시)
+      schema: { type: string }
+      example: 청소
+    from:
+      name: from
+      in: query
+      required: false
+      description: 발생시각 시작 (ISO-8601, 오프셋 포함)
+      schema: { type: string, format: date-time }
+      example: "2026-10-01T00:00:00+09:00"
+    to:
+      name: to
+      in: query
+      required: false
+      description: 발생시각 종료 (ISO-8601, 오프셋 포함)
+      schema: { type: string, format: date-time }
+      example: "2026-10-01T23:59:59+09:00"
+
+  responses:
+    Unauthorized:
+      description: 인증 실패 (JWT 없음/만료)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+
+  schemas:
+    AlarmHistoryRow:
+      type: object
+      description: 이벤트 이력 1행. 장비명·층·분류는 조회 시점의 장비 정보를 조인한 값(장비를 옮기면 과거 이력의 위치도 바뀐다).
+      required: [eventId, occurredAt, completed]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: 이벤트 ID (UUIDv7). 웹소켓 EVENT 봉투의 `eventId` 와 동일
+        ruleId: { type: integer, format: int64, nullable: true }
+        ruleName: { type: string, nullable: true, description: "알람명 (규칙 이름)" }
+        eventCode: { type: string, nullable: true, description: "규칙의 이벤트 코드 스냅샷(클라이언트 분기용, 예 WC_CLEAN). 웹소켓 eventType 과 같은 값. 없으면 null" }
+        level:
+          type: string
+          nullable: true
+          enum: [CAUTION, WARNING, CRITICAL]
+        deviceId: { type: integer, format: int64, nullable: true }
+        deviceName: { type: string, nullable: true, description: "화면 '명칭'" }
+        deviceKey: { type: string, nullable: true }
+        floorName: { type: string, nullable: true, description: "화면 '위치'. 배치가 없으면 null" }
+        zoneName: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true, description: "소분류 ID" }
+        categoryName: { type: string, nullable: true }
+        occurredAt: { type: string, format: date-time, description: "발생 시각" }
+        clearedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 해소 시각. null 이면 아직 성립 중(활성). 사건형은 occurredAt 과 같다
+        ackedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 관제자 확인 시각. null 이면 미확인(미완료)
+        occurrenceCount:
+          type: integer
+          description: 성립 횟수. 최초 1, 해소·미확인 상태에서 재성립할 때마다 +1 (같은 eventId 재활성)
+        completed:
+          type: boolean
+          description: "`ackedAt != null`"
+
+    AlarmHistoryStats:
+      type: object
+      required: [total, completed, open]
+      properties:
+        total: { type: integer, format: int64, description: "발행 이벤트 수" }
+        completed: { type: integer, format: int64, description: "완료(확인됨) 수" }
+        open: { type: integer, format: int64, description: "미완료(미확인) 수 = total − completed" }
+
+    AlarmRuleOption:
+      type: object
+      properties:
+        ruleId: { type: integer, format: int64 }
+        ruleName: { type: string }
+
+    PageInfo:
+      type: object
+      properties:
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        number: { type: integer, description: "현재 페이지 (0-base)" }
+        size: { type: integer }
+        first: { type: boolean }
+        last: { type: boolean }
+
+    ApiResponseAlarmHistoryPage:
+      type: object
+      description: "공통 봉투 `{ success, message, data }`"
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            content:
+              type: array
+              items: { $ref: '#/components/schemas/AlarmHistoryRow' }
+            page: { $ref: '#/components/schemas/PageInfo' }
+
+    ApiResponseAlarmHistoryStats:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AlarmHistoryStats' }
+
+    ApiResponseAlarmRuleOptions:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AlarmRuleOption' }
+
+    ApiResponseError:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+        errorCode: { type: string, nullable: true }

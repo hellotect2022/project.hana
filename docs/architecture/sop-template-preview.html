@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SOP 템플릿 미리보기 v2 (nested · 게이팅)</title>
+<style>
+  :root{
+    --bg:#0d1017; --editor-bg:#11151f; --editor-border:#232a38;
+    --ink:#e8edf5; --ink-dim:#9aa6b8; --ink-mute:#6b7482;
+    --panel-bg:#141a26; --panel-border:#212a3b;
+    --step-bar:#26324f; --step-bar2:#1d273f; --step-badge:#3557a6; --accent:#c8412c;
+    --v-primary:#3557a6; --v-success:#1c8f74; --v-danger:#d83b3b; --v-warn:#d99a2b; --v-info:#3f5ad6; --v-neutral:#3f4a5e;
+    --done-pill:#eef1f5; --done-ink:#1a2233;
+    --fs:13px; --btn-h:38px; --radius:7px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Malgun Gothic",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;height:100vh}
+  header.app{padding:12px 18px;border-bottom:1px solid var(--editor-border);display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header.app h1{font-size:15px;margin:0;font-weight:600}
+  header.app .sub{font-size:12px;color:var(--ink-mute)}
+  header.app .err{font-size:12px;color:#ff7a7a;margin-left:auto}
+  header.app button.reset{background:#232c3d;color:#cfd6e2;border:1px solid #33405a;border-radius:6px;font-size:12px;padding:5px 11px;cursor:pointer}
+  header.app button.reset:hover{background:#2b3750}
+  main{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+  @media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+  section.pane{display:flex;flex-direction:column;min-height:0;min-width:0}
+  section.pane > .pane-h{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--ink-mute);padding:8px 14px;border-bottom:1px solid var(--editor-border);background:#0f131c}
+  #json{flex:1;resize:none;border:0;outline:0;padding:14px;background:var(--editor-bg);color:#cfe3d6;font-family:"Cascadia Code","Consolas",monospace;font-size:12.5px;line-height:1.55;tab-size:2;white-space:pre;overflow:auto}
+  .right{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--editor-border)}
+  .preview-scroll{flex:1;overflow:auto;padding:18px}
+  .log{height:128px;border-top:1px solid var(--editor-border);background:#0c1119;overflow:auto;padding:8px 12px;font-family:"Cascadia Code","Consolas",monospace;font-size:11.5px}
+  .log .h{color:var(--ink-mute);text-transform:uppercase;letter-spacing:.5px;font-size:10px;margin-bottom:4px}
+  .log .line{color:#a7d7c0;padding:1px 0} .log .line .t{color:var(--ink-mute)} .log .line .k{color:#e0b45a}
+
+  .sop{max-width:390px;margin:0 auto;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .sop-titlebar{padding:13px 16px;font-size:15px;font-weight:700;border-bottom:1px solid var(--panel-border);display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,#1a2233,#141a26)}
+  .sop-titlebar::before{content:"";width:3px;height:16px;background:var(--accent);border-radius:2px}
+  .sop-titlebar .sep{color:var(--ink-mute);font-weight:400}
+
+  .step{padding:0 0 12px;transition:opacity .25s}
+  .step.locked{opacity:.34;pointer-events:none;filter:grayscale(.3)}
+  .step.skipped{opacity:.42;pointer-events:none}
+  .step-head{display:flex;align-items:center;gap:10px;margin:14px 12px 10px;padding:9px 12px;border-radius:var(--radius);background:linear-gradient(180deg,var(--step-bar),var(--step-bar2));border-left:3px solid transparent}
+  .step.pending .step-head{border-left-color:var(--accent)}
+  .step-badge{background:var(--step-badge);color:#fff;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:5px;white-space:nowrap;letter-spacing:.4px;display:inline-flex;align-items:center;gap:4px}
+  .step.success .step-badge{background:var(--v-success)} .step.success .step-badge::after{content:"✓";font-size:11px}
+  .step.skipped .step-badge{background:#565d70} .step.skipped .step-badge::after{content:"⤼";font-size:11px}
+  .step-title{font-size:var(--fs);font-weight:600;color:#eef2f8;flex:1;line-height:1.3}
+  .skip-tag{font-size:10px;color:#b6bccb;border:1px solid #4a5266;border-radius:4px;padding:1px 6px;white-space:nowrap}
+  .lock-ico{color:var(--ink-mute);font-size:12px}
+  .step-body{padding:0 14px;display:flex;flex-direction:column;gap:10px}
+
+  .lbl{font-size:var(--fs);color:#d5dbe6;display:flex;align-items:center;gap:6px}
+  .lbl .mk{color:#7f8a9c}
+  .row{display:flex;align-items:center;gap:8px} .row.between{justify-content:space-between}
+
+  .btn-group{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{border:0;border-radius:var(--radius);color:#fff;cursor:pointer;font-size:var(--fs);font-weight:600;padding:0 12px;height:var(--btn-h);display:inline-flex;align-items:center;gap:6px;flex:1;justify-content:center;min-width:96px;transition:filter .12s,transform .05s}
+  .btn:hover{filter:brightness(1.12)} .btn:active{transform:translateY(1px)}
+  .btn.chosen{outline:2px solid #fff;outline-offset:1px}
+  .btn[disabled]{opacity:.4;cursor:not-allowed;filter:grayscale(.4)} .btn[disabled]:hover{filter:grayscale(.4)}
+  .btn .chev{opacity:.85;font-weight:700}
+  .v-PRIMARY{background:var(--v-primary)} .v-SUCCESS{background:var(--v-success)} .v-DANGER{background:var(--v-danger)}
+  .v-WARN{background:var(--v-warn)} .v-INFO{background:var(--v-info)} .v-NEUTRAL{background:var(--v-neutral)}
+
+  .pill{font-size:12px;font-weight:600;padding:6px 16px;border-radius:6px;white-space:nowrap;background:var(--v-neutral);color:#c3cad6;cursor:pointer;border:0;transition:filter .12s}
+  .pill:hover{filter:brightness(1.15)} .pill.done{background:var(--done-pill);color:var(--done-ink)}
+
+  .phone{display:flex;align-items:center;gap:7px;font-size:var(--fs);color:#cbd2de;cursor:pointer}
+  .phone:hover .num{text-decoration:underline}
+  .phone .pre{color:var(--ink-mute)} .phone .org{color:#d5dbe6} .phone .ico{color:#e0574b} .phone .num{color:#e8edf5;letter-spacing:.3px}
+
+  .note{font-size:var(--fs);color:var(--ink-dim)}
+  .cond-tag{font-size:10px;color:#8f7ad6;border:1px solid #4a3f7a;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+  /* FRAME = 테두리 박스 컴포넌트(시각) / group = 논리 그룹(테두리 없음, Unity 자간용) */
+  .frame-box{border:1px solid #384662;border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,.015)}
+  .group-wrap{display:flex;flex-direction:column;gap:10px}
+  .hint{font-size:10px;color:var(--ink-mute)}
+  .empty{color:var(--ink-mute);text-align:center;padding:40px 0;font-size:13px}
+</style>
+</head>
+<body>
+  <header class="app">
+    <h1>SOP 템플릿 미리보기 <span style="color:var(--ink-mute);font-weight:400">v2 nested</span></h1>
+    <span class="sub">게이팅: 하위 항목 전부 활성 · 필수(COMPLETE_ACTION+BUTTON_GROUP) 전부 체크되면 다음 STEP</span>
+    <button class="reset" id="reset">↺ 상태 초기화</button>
+    <span class="err" id="err"></span>
+  </header>
+  <main>
+    <section class="pane">
+      <div class="pane-h">JSON 입력 (v2 nested)</div>
+      <textarea id="json" spellcheck="false"></textarea>
+    </section>
+    <section class="right">
+      <div class="pane-h">미리보기 (클릭해서 동작)</div>
+      <div class="preview-scroll"><div id="preview"></div></div>
+      <div class="log"><div class="h">이벤트 로그</div><div id="logbody"></div></div>
+    </section>
+  </main>
+
+<script>
+/* ───────────────────────────────────────────────────────────
+   v2 nested: body = { version, steps:[ {componentType:"STEP", no,title,state,complete?,components[]} ] }
+   게이팅: STEP 활성이면 하위 전부 클릭 가능(비활성화 없음).
+     필수(체크 대상) = COMPLETE_ACTION + BUTTON_GROUP. 전부 체크되면 다음 STEP.
+     COMPLETE_ACTION 완료 클릭 → 체크(id) / BUTTON_GROUP 옵션 선택 → 체크(+선택 id)
+     전이(STEP.rules): when(id 배열) 전부 충족 첫 규칙 → next(STEP no, 사이 SKIPPED) / next 없으면 종료 / 규칙 미매칭 → 다음 순번
+   check·선택 id 는 런타임 상태(템플릿 저장 안 함).
+   ─────────────────────────────────────────────────────────── */
+
+const SAMPLE = {
+  version:2,
+  steps:[
+    { componentType:"STEP", no:1, title:"화재 감지 인식(오작동 확인)", state:"PENDING",
+      rules:[
+        { when:["complete","false_alarm"], next:4 },
+        { when:["complete","fire"],        next:2 },
+        { when:["complete","emergency"],   next:2 }
+      ], components:[
+      { componentType:"COMPLETE_ACTION", id:"complete", text:"화재 신호 위치 확인", state:"PENDING", action:{ kind:"MARK_COMPLETE" } },
+      { componentType:"LABEL", text:"CCTV 화면 및 현장 상태 확인" },
+      { componentType:"BUTTON_GROUP", options:[
+        { id:"fire",        label:"화재발생",   variant:"SUCCESS" },
+        { id:"emergency",   label:"비상상황",   variant:"DANGER" },
+        { id:"false_alarm", label:"오작동 확인", variant:"INFO" }
+      ]}
+    ]},
+    { componentType:"STEP", no:2, title:"화재 상황전파 (실제 화재 시)", state:"LOCKED",
+      rules:[ { when:["complete_broadcast"], next:3 } ], components:[
+      { componentType:"COMPLETE_ACTION", id:"complete_broadcast", text:"비상대피 방송 송출 (텔레폰페이징)", state:"PENDING", action:{ kind:"BROADCAST" } },
+      { componentType:"PHONE_CONTACT", orgName:"통합관제센터", phone:"000-000-0000", action:{ kind:"CALL" } }
+    ]},
+    { componentType:"STEP", no:3, title:"화재 현장 출동 및 신고", state:"LOCKED",
+      rules:[
+        { when:["complete_broadcast3","suppress_done"], next:4 },
+        { when:["complete_broadcast3","suppress_fail"], next:4 }
+      ], components:[
+      { componentType:"LABEL", text:"초동 조치 확인" },
+      { componentType:"BUTTON_GROUP", options:[
+        { id:"suppress_done", label:"화재진압 완료", variant:"SUCCESS" },
+        { id:"suppress_fail", label:"화재진압 불가", variant:"DANGER" }
+      ]},
+      { componentType:"COMPLETE_ACTION", id:"complete_broadcast3", text:"비상대피 방송 송출 (텔레폰페이징)", state:"PENDING", action:{ kind:"BROADCAST" } },
+      { componentType:"GROUP", id:"g-fire-fail", components:[
+        { componentType:"NOTE", text:"( 화재진압 불가 및 중상자 발생 시 )" },
+        { componentType:"PHONE_CONTACT", orgName:"소방서", phone:"000-000-0000", prefix:"--", action:{ kind:"CALL" } }
+      ]}
+    ]},
+    { componentType:"STEP", no:4, title:"상황처리", state:"LOCKED",
+      rules:[ { when:["complete_final"] } ], components:[
+      { componentType:"COMPLETE_ACTION", id:"complete_final", text:"상황종료 방송 송출", state:"PENDING", action:{ kind:"BROADCAST" } }
+    ]}
+  ]
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const el = (tag,cls,html)=>{ const e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e; };
+
+let DATA=null, STATE=null;
+const VALID={LOCKED:1,PENDING:1,SUCCESS:1,SKIPPED:1};
+/* group/FRAME 컨테이너(중첩 허용) — 키는 path 접두로 재귀 생성 */
+const isGroup = c => !!(c && c.componentType==="GROUP");
+const isFrame = c => !!(c && c.componentType==="FRAME");
+const kidsOf  = c => (isGroup(c)||isFrame(c)) ? (c.components||[]) : null;
+const contKey = (prefix,c,i) => isGroup(c) ? prefix+"g"+((c&&c.id)||("g"+i)) : prefix+"f"+((c&&c.id)||("f"+i));
+/* root steps[] 에서 STEP(컨테이너 컴포넌트)만 추출 */
+const stepsOf = d => (d && d.steps || []).filter(c=>c && c.componentType==="STEP");
+
+function seedState(data){
+  const order=[], stepState={};
+  stepsOf(data).forEach(s=>{ order.push(s.no); stepState[s.no]=VALID[s.state]?s.state:"LOCKED"; });
+  let focus=order.find(no=>stepState[no]==="PENDING"); if(focus==null) focus=order[0];
+  return { order, stepState, completed:{}, chosen:{}, lastChosenId:{}, focus };
+}
+const nextNo = no => { const i=STATE.order.indexOf(no); return (i>=0&&i+1<STATE.order.length)?STATE.order[i+1]:null; };
+const between = (a,b)=>{ const i=STATE.order.indexOf(a), j=STATE.order.indexOf(b); return (i<0||j<0)?[]:STATE.order.slice(i+1,j); };
+const stepByNo = no => stepsOf(DATA).find(s=>s.no===no);
+
+/* 이 STEP의 필수(체크 대상) 컴포넌트 key = COMPLETE_ACTION + BUTTON_GROUP (group/FRAME 중첩 재귀) */
+function collectReq(nodes, prefix, out){
+  (nodes||[]).forEach((c,i)=>{
+    const kids = kidsOf(c);
+    if(kids){ collectReq(kids, contKey(prefix,c,i), out); }         // 컨테이너 → 재귀
+    else if(c.componentType==="COMPLETE_ACTION" || c.componentType==="BUTTON_GROUP"){ out.push(prefix+"i"+i); }
+  });
+}
+function reqKeys(step){ const out=[]; collectReq(step.components, "s"+step.no, out); return out; }
+const stepComplete = step => reqKeys(step).every(k=>STATE.completed[k]);
+
+/* 전이 */
+function completeStep(no){ STATE.stepState[no]="SUCCESS"; }
+function openStep(no){ if(no!=null && STATE.stepState[no]!=="SUCCESS"){ STATE.stepState[no]="PENDING"; STATE.focus=no; } }
+function advanceNext(step){ completeStep(step.no); const nx=nextNo(step.no); if(nx!=null) openStep(nx); }
+
+/* 이 STEP의 충족 id 집합 = 체크된 COMPLETE_ACTION id ∪ 선택된 BUTTON_GROUP 옵션 id (컨테이너 재귀) */
+function satisfiedIds(step){
+  const set = new Set();
+  (function walk(nodes, prefix){
+    (nodes||[]).forEach((c,i)=>{
+      const kids = kidsOf(c);
+      if(kids){ walk(kids, contKey(prefix,c,i)); return; }
+      const key = prefix+"i"+i;
+      if(c.componentType==="COMPLETE_ACTION"){ if(STATE.completed[key] && c.id!=null) set.add(c.id); }
+      else if(c.componentType==="BUTTON_GROUP"){ const oid=STATE.chosen[key]; if(oid!=null) set.add(oid); }
+    });
+  })(step.components, "s"+step.no);
+  return set;
+}
+
+/* STEP.rules 평가: when(id 배열) 전부 충족되는 첫 규칙 → next(STEP no) / next 없으면 "END"(종료). 미매칭 → null(순번 다음) */
+function resolveNext(step){
+  const rules = step.rules;
+  if(Array.isArray(rules)){
+    const sat = satisfiedIds(step);
+    const rule = rules.find(r => Array.isArray(r.when) && r.when.length>0 && r.when.every(id=>sat.has(id)));
+    if(rule) return rule.next!=null ? rule.next : "END";
+  }
+  return null;   // 순번상 다음
+}
+
+/* 전이 실행 (STEP.rules 결과 적용) */
+function advanceVia(step){
+  const t = resolveNext(step);
+  if(t==="END"){ completeStep(step.no); log("END","종료(규칙 next 없음)"); return; }
+  if(t==null){ advanceNext(step); log("ADVANCE","STEP "+String(step.no).padStart(2,"0")+" → 다음(순번)"); return; }
+  const ti=Number(t);
+  completeStep(step.no);
+  between(step.no,ti).forEach(n=>{ if(STATE.stepState[n]==="LOCKED") STATE.stepState[n]="SKIPPED"; });
+  openStep(ti);
+  log("ADVANCE","→ STEP "+String(ti).padStart(2,"0")+" (사이 SKIPPED)");
+}
+
+/* 필수 항목 전부 체크되면 STEP.next로 전이 */
+function tryAdvance(step){
+  if(STATE.stepState[step.no]!=="PENDING" || !stepComplete(step)) return;
+  advanceVia(step);
+}
+
+/* COMPLETE_ACTION 체크 토글 (비활성화 없음, 아무때나) */
+function toggleComplete(step, key, kind){
+  STATE.completed[key]=!STATE.completed[key];
+  log(kind||"MARK_COMPLETE", (STATE.completed[key]?"체크":"해제"));
+  tryAdvance(step);
+  render();
+}
+
+/* BUTTON_GROUP 옵션 선택 — 흐름은 STEP.next가 결정, 버튼은 선택(id)만 + 선택적 부수효과 */
+function clickButton(step, key, opt){
+  const oid = opt.id != null ? opt.id : opt.label;
+  STATE.completed[key]=true;               // 버튼그룹 체크됨
+  STATE.chosen[key]=oid;                    // 하이라이트용
+  STATE.lastChosenId[step.no]=oid;          // STEP.next 라우팅 기준
+  const a=opt.action;
+  if(a && a.kind && a.kind!=="NONE") log(a.kind, "'"+esc(opt.label)+"' 부수효과");
+  log("SELECT","'"+opt.label+"' 선택");
+  tryAdvance(step);
+  render();
+}
+
+function log(kind,msg){
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  const t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(p).join(":");
+  $("#logbody").prepend(el("div","line",`<span class="t">${t}</span> <span class="k">${esc(kind)}</span> ${esc(msg)}`));
+}
+
+/* 렌더 */
+function renderComponent(c, step, key){
+  const active = STATE.stepState[step.no]==="PENDING";
+  switch(c.componentType){
+    case "LABEL": return el("div","lbl",'<span class="mk">⊙</span> '+esc(c.text));
+    case "NOTE": return el("div","note",esc(c.text));
+    case "PHONE_CONTACT":{
+      const num=(c.action&&c.action.payload&&c.action.payload.number)||c.phone||"";
+      const p=el("div","phone");
+      p.innerHTML=(c.prefix?`<span class="pre">${esc(c.prefix)}</span> `:"")+`<span class="org">${esc(c.orgName)}</span><span class="ico">☎</span><span class="num">${esc(num)}</span>`;
+      p.onclick=()=>{ if(active){ log("CALL","전화 연결 · "+num); } };
+      return p;
+    }
+    case "COMPLETE_ACTION":{
+      const done=!!STATE.completed[key];
+      const row=el("div","row between");
+      row.appendChild(el("div","lbl",'<span class="mk">⊙</span> '+esc(c.text)));
+      const pill=el("button","pill"+(done?" done":""),"완료");
+      if(active) pill.onclick=()=>toggleComplete(step,key,(c.action&&c.action.kind)||"MARK_COMPLETE");
+      row.appendChild(pill);
+      return row;
+    }
+    case "BUTTON_GROUP":{
+      const wrap=el("div","btn-group");                // 항상 활성(비활성화 없음)
+      (c.options||[]).forEach(o=>{
+        const oid = o.id != null ? o.id : o.label;
+        const chosen=STATE.chosen[key]===oid;
+        const b=el("button","btn v-"+(o.variant||"NEUTRAL")+(chosen?" chosen":""));
+        b.innerHTML=esc(o.label);   // icon 제거 — 아이콘은 클라이언트(Unity)가 자체 처리
+        if(active) b.onclick=()=>clickButton(step,key,o);
+        wrap.appendChild(b);
+      });
+      return wrap;
+    }
+    default: return el("div","note","알 수 없는 componentType: "+esc(c.componentType));
+  }
+}
+
+/* 컨테이너/leaf 재귀 렌더. group=테두리 없음(group-wrap), FRAME=테두리 박스(frame-box) */
+function renderNodes(nodes, step, prefix, container){
+  (nodes||[]).forEach((c,i)=>{
+    let node;
+    if(isGroup(c)){
+      node=el("div","group-wrap"); renderNodes(c.components, step, contKey(prefix,c,i), node);
+      if(!node.childNodes.length) node=null;
+    } else if(isFrame(c)){
+      node=el("div","frame-box"); renderNodes(c.components, step, contKey(prefix,c,i), node);
+      if(!node.childNodes.length) node=null;
+    } else {
+      node=renderComponent(c, step, prefix+"i"+i);
+    }
+    if(node) container.appendChild(node);
+  });
+}
+
+function renderStep(step){
+  const st=STATE.stepState[step.no]||"LOCKED";
+  const s=el("div","step "+st.toLowerCase());
+  const head=el("div","step-head");
+  head.appendChild(el("span","step-badge","STEP "+String(step.no).padStart(2,"0")));
+  head.appendChild(el("span","step-title", esc(step.title)));
+  if(st==="SKIPPED") head.appendChild(el("span","skip-tag","건너뜀"));
+  else if(st==="LOCKED") head.appendChild(el("span","lock-ico","🔒"));
+  else if(step.complete){
+    const done=st==="SUCCESS";
+    const pill=el("button","pill"+(done?" done":""),"완료");
+    if(st==="PENDING") pill.onclick=()=>{ advanceVia(step); render(); };
+    head.appendChild(pill);
+  }
+  s.appendChild(head);
+  const body=el("div","step-body");
+  renderNodes(step.components, step, "s"+step.no, body);
+  s.appendChild(body);
+  return s;
+}
+
+function render(){
+  const root=$("#preview"); root.innerHTML="";
+  if(!DATA||!Array.isArray(DATA.steps)){ root.appendChild(el("div","empty","steps 배열이 없습니다.")); return; }
+  const sop=el("div","sop");
+  const tb=el("div","sop-titlebar");
+  tb.innerHTML=`<span>SOP 이벤트명</span><span class="sep">|</span><span>${esc(DATA.eventName||"화재감지")}</span>`;
+  sop.appendChild(tb);
+  stepsOf(DATA).forEach(st=>sop.appendChild(renderStep(st)));  // root components 중 STEP만
+  root.appendChild(sop);
+}
+
+let t;
+function reload(){
+  clearTimeout(t);
+  t=setTimeout(()=>{
+    try{ DATA=JSON.parse($("#json").value); STATE=seedState(DATA); $("#err").textContent=""; render(); }
+    catch(e){ $("#err").textContent="JSON 파싱 오류: "+e.message; }
+  },180);
+}
+$("#json").value=JSON.stringify(SAMPLE,null,2);
+$("#json").addEventListener("input",reload);
+$("#reset").addEventListener("click",()=>{ if(DATA){ STATE=seedState(DATA); $("#logbody").innerHTML=""; render(); } });
+reload();
+</script>
+</body>
+</html>

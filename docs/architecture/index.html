@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Markdown 뷰어</title>
+<style>
+  :root{ --bg:#0f1420; --panel:#141b28; --ink:#dfe6f0; --dim:#9aa6b8; --line:#26303f; --accent:#5b9bff; --code-bg:#0c1119; }
+  @media (prefers-color-scheme:light){ :root{ --bg:#f6f8fb; --panel:#fff; --ink:#1f2733; --dim:#5b6472; --line:#e3e8ef; --accent:#2f6fed; --code-bg:#f1f4f9; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Malgun Gothic",system-ui,sans-serif;line-height:1.65}
+  .topbar{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
+  .topbar b{font-size:13px} .topbar a{font-size:12.5px;color:var(--accent);text-decoration:none;padding:4px 9px;border:1px solid var(--line);border-radius:6px}
+  .topbar a:hover{background:var(--code-bg)}
+  .wrap{max-width:900px;margin:0 auto;padding:28px 22px 80px}
+  .md h1{font-size:26px;border-bottom:1px solid var(--line);padding-bottom:.3em;margin:1.2em 0 .6em}
+  .md h2{font-size:21px;border-bottom:1px solid var(--line);padding-bottom:.25em;margin:1.4em 0 .5em}
+  .md h3{font-size:17px;margin:1.2em 0 .4em} .md h4{font-size:15px;margin:1em 0 .3em}
+  .md p{margin:.6em 0} .md a{color:var(--accent)}
+  .md code{background:var(--code-bg);padding:.12em .38em;border-radius:4px;font-family:"Cascadia Code","Consolas",monospace;font-size:.9em}
+  .md pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}
+  .md pre code{background:none;padding:0;font-size:12.5px;line-height:1.5}
+  .md table{border-collapse:collapse;margin:1em 0;display:block;overflow-x:auto;font-size:13.5px}
+  .md th,.md td{border:1px solid var(--line);padding:7px 11px;text-align:left;vertical-align:top}
+  .md th{background:var(--code-bg);font-weight:600}
+  .md blockquote{margin:.8em 0;padding:.4em 1em;border-left:3px solid var(--accent);background:var(--code-bg);color:var(--dim);border-radius:0 6px 6px 0}
+  .md hr{border:0;border-top:1px solid var(--line);margin:1.6em 0}
+  .md ul,.md ol{margin:.5em 0;padding-left:1.5em} .md li{margin:.2em 0}
+  .err{color:#ff7a7a;padding:20px}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <b>📄 Markdown 뷰어</b>
+    <a href="?file=2026-07-24-sop-template-spec-v2.md">SOP 스펙 v2</a>
+    <a href="?file=2026-07-23-sop-template-spec.md">SOP 스펙 v1(구)</a>
+    <a href="?file=2026-07-23-sop-dynamic-template-sdui.md">SDUI 설계결정</a>
+    <a href="sop-template-preview.html">▶ 템플릿 미리보기(동작)</a>
+  </div>
+  <div class="wrap"><div id="out" class="md"></div></div>
+<script>
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function inline(t){
+  t = esc(t);
+  t = t.replace(/`([^`]+)`/g,(m,c)=>"<code>"+c+"</code>");
+  t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2">$1</a>');
+  t = t.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  t = t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,"$1<em>$2</em>");
+  return t;
+}
+function isTableSep(l){ return l && l.includes("-") && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(l); }
+function mdToHtml(md){
+  const lines = md.replace(/\r\n/g,"\n").split("\n");
+  let html="", i=0;
+  const parseRow = r => r.replace(/^\s*\|/,"").replace(/\|\s*$/,"").split("|").map(c=>c.trim());
+  while(i<lines.length){
+    const line = lines[i];
+    if(/^```/.test(line)){                                   // fenced code
+      i++; let code="";
+      while(i<lines.length && !/^```/.test(lines[i])){ code+=lines[i]+"\n"; i++; }
+      i++; html+="<pre><code>"+esc(code.replace(/\n$/,""))+"</code></pre>"; continue;
+    }
+    if(line.includes("|") && isTableSep(lines[i+1])){        // table
+      const headers=parseRow(line); i+=2; let rows=[];
+      while(i<lines.length && lines[i].includes("|") && lines[i].trim()!==""){ rows.push(parseRow(lines[i])); i++; }
+      html+="<table><thead><tr>"+headers.map(h=>"<th>"+inline(h)+"</th>").join("")+"</tr></thead><tbody>"
+           +rows.map(r=>"<tr>"+r.map(c=>"<td>"+inline(c)+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+      continue;
+    }
+    const hm=/^(#{1,6})\s+(.*)$/.exec(line);
+    if(hm){ const lv=hm[1].length; html+="<h"+lv+">"+inline(hm[2])+"</h"+lv+">"; i++; continue; }
+    if(/^---+\s*$/.test(line)){ html+="<hr>"; i++; continue; }
+    if(/^>\s?/.test(line)){ let q=""; while(i<lines.length && /^>\s?/.test(lines[i])){ q+=lines[i].replace(/^>\s?/,"")+" "; i++; } html+="<blockquote>"+inline(q.trim())+"</blockquote>"; continue; }
+    if(/^\s*([-*]|\d+\.)\s+/.test(line)){
+      const ordered=/^\s*\d+\.\s+/.test(line), tag=ordered?"ol":"ul"; let items="";
+      while(i<lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])){ items+="<li>"+inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/,""))+"</li>"; i++; }
+      html+="<"+tag+">"+items+"</"+tag+">"; continue;
+    }
+    if(line.trim()===""){ i++; continue; }
+    let para=line; i++;                                      // paragraph
+    while(i<lines.length && lines[i].trim()!=="" && !/^(#{1,6}\s|```|>\s?|---+\s*$)/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !(lines[i].includes("|") && isTableSep(lines[i+1]))){
+      para+=" "+lines[i]; i++;
+    }
+    html+="<p>"+inline(para)+"</p>";
+  }
+  return html;
+}
+const params=new URLSearchParams(location.search);
+const file=params.get("file")||"2026-07-23-sop-template-spec.md";
+document.title=file+" — Markdown 뷰어";
+fetch(file).then(r=>{ if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); })
+  .then(md=>{ document.getElementById("out").innerHTML=mdToHtml(md); })
+  .catch(e=>{ document.getElementById("out").innerHTML='<div class="err">불러오기 실패: '+esc(String(e.message))+'<br>파일명/경로 확인 (예: ?file=2026-07-23-sop-template-spec.md)</div>'; });
+</script>
+</body>
+</html>
