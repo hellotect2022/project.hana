@@ -35,7 +35,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/event")
 @RequiredArgsConstructor
-@Tag(name = "Event", description = "이벤트 조회 API")
+@Tag(name = "Event 1. 조회", description = "이벤트 조회 API")
 public class EventController {
 
     private final EventService eventService;

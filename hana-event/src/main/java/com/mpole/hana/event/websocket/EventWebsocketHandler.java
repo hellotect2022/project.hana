@@ -20,7 +20,7 @@ import java.util.UUID;
  *
  * <ul>
  *   <li><b>송신</b> — {@link WebsocketBroadcastService#streamJson()} 의 발생·해소·확인 봉투를 세션에 흘려보낸다.</li>
- *   <li><b>수신</b> — 클라이언트의 확인(ack) 메시지 {@code {"type":"ACK","eventId":"…","userId":12}} 를
+ *   <li><b>수신</b> — 클라이언트의 확인(ack) 메시지 {@code {"type":"ACK","eventId":"…","loginId":"admin"}} 를
  *       {@link EventAckService} 로 넘긴다(2026-10-02). 그 외 메시지는 무시한다.</li>
  * </ul>
  */
@@ -75,7 +75,8 @@ public class EventWebsocketHandler implements WebSocketHandler {
 
     /**
      * 클라이언트 → 서버 메시지. 지금은 ACK 한 종류다. 형식이 틀리면 로그만 남긴다.
-     * <pre>{"type":"ACK","eventId":"…","userId":12,"sopResult":{…SOP 클릭 기록, 형식 자유…}}</pre>
+     * <pre>{"type":"ACK","eventId":"…","loginId":"admin","sopResult":{…SOP 클릭 기록, 형식 자유…}}</pre>
+     * 확인자(acked_by)는 loginId 로 tbl_user 에서 user_id 를 찾아 넣는다(2026-12-01).
      * SOP 이벤트인데 sopResult 가 없으면 확인하지 않고 이 세션에만 ACK_REJECTED 를 보낸다(2026-10-12).
      */
     private Mono<Void> handleClientMessage(String text, String sessionId, Sinks.Many<String> direct) {
@@ -87,7 +88,8 @@ public class EventWebsocketHandler implements WebSocketHandler {
                 return Mono.empty();
             }
             UUID eventId = UUID.fromString(node.path("eventId").asText());
-            Long userId = node.hasNonNull("userId") ? node.get("userId").asLong() : null;
+            // 확인자 로그인 ID(2026-12-01) — 서버가 tbl_user 에서 user_id 를 찾아 acked_by 에 넣는다
+            String loginId = node.hasNonNull("loginId") ? node.get("loginId").asText() : null;
             // sopResult 는 JSON 이면 무엇이든(객체·배열). 문자열로 직렬화해 jsonb 로 저장한다. 없거나 null 이면 null
             JsonNode sop = node.get("sopResult");
             String sopResultJson = (sop == null || sop.isNull()) ? null : objectMapper.writeValueAsString(sop);
@@ -96,7 +98,7 @@ public class EventWebsocketHandler implements WebSocketHandler {
                         "sopResult 가 너무 큽니다(최대 " + MAX_SOP_RESULT_CHARS / 1024 + "KB)."));
                 return Mono.empty();
             }
-            return ackService.ack(eventId, userId, sopResultJson)
+            return ackService.ack(eventId, loginId, sopResultJson)
                     .doOnNext(result -> {
                         if (result == EventAckService.AckResult.REJECTED_SOP_RESULT_REQUIRED) {
                             emitDirect(direct, EventHistoryDto.ackRejected(eventId, EventAckService.REASON_SOP_RESULT_REQUIRED));

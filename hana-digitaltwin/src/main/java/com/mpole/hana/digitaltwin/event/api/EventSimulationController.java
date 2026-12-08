@@ -36,7 +36,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/event/simulate")
 @RequiredArgsConstructor
-@Tag(name = "EventSimulation", description = "모의 이벤트(SOP 시나리오 훈련) — 시나리오 목록·발생·확인·조회. 실제 이벤트와 분리된 REST 전용 경로")
+@Tag(name = "Event 4. 모의", description = "모의 이벤트(SOP 시나리오 훈련) — 시나리오 목록·발생·확인·조회. 실제 이벤트와 분리된 REST 전용 경로")
 public class EventSimulationController {
 
     private final EventSimulationService simulationService;

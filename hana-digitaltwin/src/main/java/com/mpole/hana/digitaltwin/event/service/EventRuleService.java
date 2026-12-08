@@ -1,6 +1,7 @@
 package com.mpole.hana.digitaltwin.event.service;
 
 import com.mpole.hana.common.constant.SuppressMode;
+import com.mpole.hana.digitaltwin.event.dto.EventCodeResponse;
 import com.mpole.hana.digitaltwin.event.dto.EventRuleLevelItem;
 import com.mpole.hana.digitaltwin.event.dto.EventRuleRequest;
 import com.mpole.hana.digitaltwin.event.dto.EventRuleResponse;
@@ -18,9 +19,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 @Slf4j
 @Service
@@ -64,6 +68,24 @@ public class EventRuleService {
     public List<EventRuleResponse> list() {
         return eventRuleRepository.findAllByOrderByRuleIdDesc().stream()
                 .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * 이벤트 코드 사전 — 코드당 1줄, 그 코드를 쓰는 규칙들의 이름·설명. 코드 오름차순.
+     * 비활성·모의 시나리오 규칙도 포함한다(플래그로 구분). 코드를 비워 둔 규칙(웹소켓 EVENT)은 뺀다.
+     */
+    @Transactional(readOnly = true)
+    public List<EventCodeResponse> codes() {
+        Map<String, List<EventCodeResponse.Rule>> byCode = new TreeMap<>();
+        for (EventRule rule : eventRuleRepository.findAllByOrderByRuleIdDesc()) {
+            if (rule.getEventCode() == null || rule.getEventCode().isBlank()) continue;
+            byCode.computeIfAbsent(rule.getEventCode(), k -> new ArrayList<>())
+                    .add(new EventCodeResponse.Rule(rule.getRuleId(), rule.getRuleName(), rule.getDescription(),
+                            rule.getActive(), rule.isSimulated()));
+        }
+        return byCode.entrySet().stream()
+                .map(e -> new EventCodeResponse(e.getKey(), e.getValue()))
                 .toList();
     }
 

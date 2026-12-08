@@ -23,7 +23,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/event/rules")
 @RequiredArgsConstructor
-@Tag(name = "EventRule", description = "이벤트 규칙 관리 API")
+@Tag(name = "Event 2. 규칙", description = "이벤트 규칙 관리 API")
 public class EventRuleController {
 
     private final EventRuleService eventRuleService;

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/event/meta")
 @RequiredArgsConstructor
-@Tag(name = "EventMeta", description = "이벤트 enum 메타(값·설명·순서) API")
+@Tag(name = "Event 3. 메타", description = "이벤트 enum 메타(값·설명·순서) API")
 public class EventMetaController {
 
     @Operation(summary = "이벤트 메타 조회", description = "이벤트 규칙/이벤트 화면이 사용하는 enum 값 집합과 설명을 {값:설명} map 으로 반환합니다.")

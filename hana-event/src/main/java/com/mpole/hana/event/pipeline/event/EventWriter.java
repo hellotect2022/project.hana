@@ -14,7 +14,6 @@ import reactor.core.publisher.Mono;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -77,15 +76,18 @@ public class EventWriter {
      */
     private static final String ACK_SQL = """
             UPDATE tbl_event
-               SET acked_at = :ackedAt, acked_by = :ackedBy,
+               SET acked_at = :ackedAt,
+                   acked_by = (SELECT u.user_id FROM tbl_user u WHERE u.login_id = CAST(:loginId AS varchar)),
                    cleared_at = COALESCE(cleared_at, :ackedAt),
                    sop_result = CASE WHEN sop_enabled THEN CAST(:sopResult AS jsonb) END
              WHERE event_id = :eventId AND acked_at IS NULL
                AND (NOT sop_enabled OR CAST(:sopResult AS text) IS NOT NULL)
-             RETURNING event_code
+             RETURNING event_code, acked_by
             """;
     // ↑ 2026-10-12 SOP 스냅샷: 판별·저장·확인을 한 문장으로. SOP 이벤트인데 스냅샷이 없으면 0행(거절),
     //   SOP 가 아니면 스냅샷을 버린다(CASE → NULL). 0행이면 호출부가 ACK_STATE_SQL 로 사유를 가린다.
+    // ↑ 2026-12-01 확인자: loginId → tbl_user.user_id 를 같은 문장에서 변환해 acked_by 에 넣는다.
+    //   loginId 가 없거나 없는 ID 면 NULL(모의 ack 의 토큰 기반 규칙과 같다). 실제 저장값을 RETURNING 으로 돌려받아 _ACK 봉투에 쓴다.
 
     /** 확인 UPDATE 가 0행일 때만 — 이미 확인됨인지, SOP 스냅샷 누락(거절)인지, 없는 id 인지 가린다. */
     private static final String ACK_STATE_SQL = """
@@ -180,19 +182,24 @@ public class EventWriter {
                 .doOnError(e -> log.error("[EventWriter] tbl_event 재활성 UPDATE 실패: {}", e.getMessage()));
     }
 
+    /** 확인 UPDATE 결과 — 확인된 행의 event_code 와 실제 저장된 acked_by(둘 다 null 가능). */
+    public record AckRow(String eventCode, Long ackedBy) {
+    }
+
     /**
-     * 확인. 실제로 확인 처리된 행의 event_code(없으면 빈 Optional)를 돌려준다.
+     * 확인. 실제로 확인 처리된 행의 event_code · acked_by 를 돌려준다.
      * 0행(이미 확인됨 · SOP 스냅샷 누락 · 없는 id)이면 empty Mono — 사유는 {@link #ackState} 로 가린다.
      *
+     * @param loginId       확인자 로그인 ID(2026-12-01). tbl_user 에서 user_id 로 바꿔 acked_by 에 저장. null 가능
      * @param sopResultJson SOP 클릭 기록 스냅샷(JSON 문자열, 형식 자유). SOP 이벤트면 필수, 아니면 무시된다. null 가능
      */
-    public Mono<Optional<String>> ack(UUID eventId, Long userId, OffsetDateTime ackedAt, String sopResultJson) {
+    public Mono<AckRow> ack(UUID eventId, String loginId, OffsetDateTime ackedAt, String sopResultJson) {
         return postgresDatabaseClient.sql(ACK_SQL)
                 .bind("eventId", eventId)
                 .bind("ackedAt", p(ackedAt, OffsetDateTime.class))
-                .bind("ackedBy", p(userId, Long.class))
+                .bind("loginId", p(loginId, String.class))
                 .bind("sopResult", p(sopResultJson, String.class))
-                .map((row, meta) -> Optional.ofNullable(row.get("event_code", String.class)))
+                .map((row, meta) -> new AckRow(row.get("event_code", String.class), row.get("acked_by", Long.class)))
                 .one()
                 .doOnError(e -> log.error("[EventWriter] tbl_event 확인 UPDATE 실패: {}", e.getMessage()));
     }
